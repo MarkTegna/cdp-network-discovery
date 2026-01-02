@@ -1,0 +1,4 @@
+# file: D:\MJODev\CiscoWalker\cdp_walker\config\config_manager.py
+# hypothesis_version: 6.148.9
+
+['./reports', '1', '10', 'cdp_walker.ini', 'concurrency', 'connection', 'discovery', 'dns_lookup', 'false', 'key', 'log_file', 'max_depth', 'out_path', 'output', 'output_dir', 'password', 'seed_host', 'seed_platform', 'strict_hostkey_check', 'test_password', 'test_username', 'testing', 'true', 'username', 'w']

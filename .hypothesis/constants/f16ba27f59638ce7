@@ -1,0 +1,4 @@
+# file: D:\MJODev\CiscoWalker\cdp_walker\parser\cdp_parser.py
+# hypothesis_version: 6.148.9
+
+[255, '(?=Device ID:)', '-{20,}', '.', 'Device ID:', 'Ethernet\\1', 'FastEthernet\\1', 'GigabitEthernet\\1', 'Hold time:\\s*(\\d+)', 'HundredGigE\\1', 'Loopback\\1', 'Null\\1', 'Port-channel\\1', 'Serial\\1', 'TenGigabitEthernet\\1', 'Tunnel\\1', 'TwentyFiveGigE\\1', 'Vlan\\1', '\\(.*?\\)', '\\s+', '^Eth(\\d+(?:/\\d+)*)', '^Ethernet(\\d+/\\d+)', '^Fa(\\d+(?:/\\d+)*)', '^Fo(\\d+(?:/\\d+)*)', '^Gi(\\d+(?:/\\d+)*)', '^Hu(\\d+(?:/\\d+)*)', '^Lo(\\d+)', '^Null(\\d+)', '^Po(\\d+)', '^Se(\\d+(?:/\\d+)*)', '^Te(\\d+(?:/\\d+)*)', '^Tu(\\d+)', '^Twe(\\d+(?:/\\d+)*)', '^Vl(\\d+)', '^mgmt(\\d+)', 'mgmt\\1']

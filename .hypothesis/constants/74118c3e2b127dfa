@@ -1,0 +1,4 @@
+# file: D:\MJODev\CiscoWalker\cdp_walker\version.py
+# hypothesis_version: 6.148.9
+
+['#', '%Y-%m-%d %H:%M:%S', '.', '1.0.18', '2026-01-01', 'Mark Oldham', '__build_number__ = ', '__main__', '__version__ = "', 'author', 'build_date', 'build_number', 'compile_date', 'r', 'utf-8', 'version', 'w']

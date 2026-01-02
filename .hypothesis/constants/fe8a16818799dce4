@@ -1,0 +1,4 @@
+# file: D:\MJODev\CiscoWalker\cdp_walker\export\excel_exporter.py
+# hypothesis_version: 6.148.9
+
+[100, ' .', '%Y%m%d-%H-%M', '%Y-%m-%d %H:%M:%S', './reports', '<>:"/\\|?*', 'Capabilities', 'Collection Timestamp', 'Consolidated', 'Depth', 'Device', 'Device Inventory', 'Flash Total', 'Hardware Model', 'Holdtime', 'Hostname', 'IOS Version', 'IP Address', 'Last Reload Reason', 'Local Device', 'Local Interface', 'Memory Total', 'Neighbor Device ID', 'Neighbor IP Address', 'Neighbor Interface', 'Neighbor Platform', 'Platform', 'Serial Number', 'Sheet', 'Software Version', 'Status', 'System Restart Time', 'Uptime', '[]:*?/\\', '_', 'success']

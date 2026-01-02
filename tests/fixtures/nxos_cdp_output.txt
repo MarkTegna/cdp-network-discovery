@@ -1,0 +1,81 @@
+Device ID:NEXUS-CORE-01(9K4T2X4L5M)
+
+System Name: NEXUS-CORE-01
+
+Interface address(es):
+    IPv4 Address: 10.1.1.1
+    IPv6 Address: fe80::5054:ff:fe12:3456
+Platform: N9K-C9372PX, Capabilities: Router Switch IGMP Supports-STP-Dispute
+Interface: Ethernet1/1, Port ID (outgoing port): Ethernet1/48
+Holdtime: 179 sec
+
+Version:
+Cisco Nexus Operating System (NX-OS) Software, Version 9.3(5)
+BIOS: version 07.69
+NXOS: version 9.3(5)
+BIOS compile time: 05/29/2020
+NXOS image file is: bootflash:///nxos.9.3.5.bin
+NXOS compile time: 10/22/2019 10:00:00 [10/22/2019 18:21:53]
+
+Advertisement Version: 2
+Native VLAN: 1
+Duplex: full
+MTU: 1500
+Physical Location: snmploc
+Management address(es):
+    IPv4 Address: 10.1.1.1
+
+-------------------------
+
+Device ID:DIST-SW-02
+
+System Name: DIST-SW-02
+
+Interface address(es):
+    IPv4 Address: 192.168.100.10
+Platform: N9K-C9396PX, Capabilities: Router Switch IGMP Supports-STP-Dispute
+Interface: Ethernet1/2, Port ID (outgoing port): Ethernet2/1
+Holdtime: 165 sec
+
+Version:
+Cisco Nexus Operating System (NX-OS) Software, Version 9.2(4)
+BIOS: version 07.65
+NXOS: version 9.2(4)
+BIOS compile time: 05/29/2019
+NXOS image file is: bootflash:///nxos.9.2.4.bin
+NXOS compile time: 09/28/2018 10:00:00 [09/28/2018 18:21:53]
+
+Advertisement Version: 2
+Native VLAN: 1
+Duplex: full
+MTU: 1500
+Management address(es):
+    IPv4 Address: 192.168.100.10
+
+-------------------------
+
+Device ID:ACCESS-01.example.com
+
+System Name: ACCESS-01
+
+Interface address(es):
+    IPv4 Address: 172.20.1.100
+    IPv6 Address: 2001:db8:1::100
+Platform: N3K-C3172TQ-10GT, Capabilities: Switch IGMP Supports-STP-Dispute
+Interface: mgmt0, Port ID (outgoing port): GigabitEthernet0/1
+Holdtime: 120 sec
+
+Version:
+Cisco Nexus Operating System (NX-OS) Software, Version 7.0(3)I7(6)
+BIOS: version 2.12.0
+NXOS: version 7.0(3)I7(6)
+BIOS compile time: 12/22/2017
+NXOS image file is: bootflash:///nxos.7.0.3.I7.6.bin
+NXOS compile time: 03/17/2019 10:00:00 [03/17/2019 18:21:53]
+
+Advertisement Version: 2
+Native VLAN: 1
+Duplex: full
+MTU: 1500
+Management address(es):
+    IPv4 Address: 172.20.1.100

@@ -1,0 +1,4 @@
+# file: D:\MJODev\CiscoWalker\cdp_walker\parser\__init__.py
+# hypothesis_version: 6.148.9
+
+['CDPNeighbor', 'CDPParser']
