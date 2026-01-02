@@ -46,7 +46,7 @@ git remote add origin https://github.com/MarkTegna/cdp-network-discovery.git
 
 ```bash
 # Push main branch
-git push -u origin master
+git push -u origin main
 
 # Push the release tag
 git push origin v1.1.1
