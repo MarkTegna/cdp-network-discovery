@@ -14,10 +14,10 @@ from pathlib import Path
 
 
 # Version information following semantic versioning (MAJOR.MINOR.PATCH)
-__version__ = "1.1.1"
+__version__ = "1.2.0"
 __author__ = "Mark Oldham"
-__compile_date__ = "2026-01-01"
-__build_number__ = 2
+__compile_date__ = "2026-01-02"
+__build_number__ = 1
 
 
 def get_version() -> str:
