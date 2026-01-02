@@ -142,3 +142,22 @@ A Windows-only Python 3 program that securely connects to Cisco network devices 
 3. THE CDP_Walker SHALL provide requirements.txt for dependency management
 4. THE CDP_Walker SHALL optionally support building to Windows executable using PyInstaller
 5. THE CDP_Walker SHALL follow Windows filename conventions with YYYYMMDD-HH-MM format
+
+### Requirement 11: Network Diagram Generation
+
+**User Story:** As a network administrator, I want to generate professional network topology diagrams, so that I can visualize and document network architecture for presentations and documentation.
+
+#### Acceptance Criteria
+
+1. THE Visio_Exporter SHALL optionally generate network topology diagrams in Microsoft Visio format (.vsdx)
+2. WHEN --generate-visio flag is provided, THE CDP_Walker SHALL create Visio diagrams in addition to Excel reports
+3. WHEN generate_visio option is enabled in configuration, THE CDP_Walker SHALL create Visio diagrams by default
+4. THE Visio_Exporter SHALL represent each discovered device as a network node with appropriate device type icons
+5. THE Visio_Exporter SHALL infer device types from device names and platforms (router, switch, firewall, access point)
+6. THE Visio_Exporter SHALL represent each CDP adjacency as a labeled connection between device nodes
+7. WHEN multiple CDP entries exist between the same two devices, THE Visio_Exporter SHALL consolidate them into a single connection with interface labels
+8. THE Visio_Exporter SHALL organize diagram layout following network hierarchy conventions (core → distribution → access)
+9. THE Visio_Exporter SHALL use consistent spacing, clean alignment, and readable device labels
+10. THE Visio_Exporter SHALL remove domain suffixes (.default, .local, .company.com) from device names for diagram clarity
+11. THE Visio_Exporter SHALL create output files with filename format "cdp_topology_<SEED>_<YYYYMMDD_HHMM>.vsdx"
+12. THE Visio_Exporter SHALL place Visio files in the same output directory as Excel reports

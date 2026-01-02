@@ -29,9 +29,11 @@ graph TB
     
     Parser --> Data[Network Data Model]
     Data --> Excel[Excel Exporter]
+    Data --> Visio[Visio Exporter]
     
     Walker --> Logger[Logging System]
     Excel --> File[Output File]
+    Visio --> VFile[Visio File]
 ```
 
 ### Core Components
@@ -43,7 +45,8 @@ graph TB
 5. **SSH Connection Manager**: Manages netmiko connections with platform detection
 6. **CDP Parser**: Extracts structured data from CDP command output
 7. **Excel Exporter**: Generates formatted .xlsx files with multiple sheets
-8. **Logging System**: Provides console and file-based logging without credential exposure
+8. **Visio Exporter**: Generates professional network topology diagrams in Visio format
+9. **Logging System**: Provides console and file-based logging without credential exposure
 
 ## Components and Interfaces
 
@@ -153,6 +156,32 @@ class ExcelExporter:
 - Create output directory if it doesn't exist
 - Default to "./reports" directory when no specific path provided
 
+### Visio Exporter
+```python
+class VisioExporter:
+    def __init__(output_dir: str = "./reports")
+    def export_topology(links: list[NetworkLink], seed_device: str, device_inventory: list[DeviceInventory] = None) -> str
+    def _build_network_graph(links: list[NetworkLink]) -> NetworkGraph
+    def _consolidate_connections(links: list[NetworkLink]) -> list[ConsolidatedLink]
+    def _infer_device_type(device_name: str, platform: str, capabilities: str) -> DeviceType
+    def _clean_device_name(device_name: str) -> str
+    def _calculate_hierarchical_layout(graph: NetworkGraph) -> dict[str, Position]
+    def _create_visio_document() -> VisioDocument
+    def _add_device_shapes(doc: VisioDocument, devices: dict, layout: dict) -> None
+    def _add_connection_lines(doc: VisioDocument, connections: list) -> None
+    def _apply_network_styling(doc: VisioDocument) -> None
+```
+
+**Responsibilities:**
+- Generate .vsdx files using python-docx or vsdx library
+- Build network graph from CDP links with device nodes and connections
+- Consolidate multiple links between same device pairs
+- Infer device types (router, switch, firewall, AP) from names and platforms
+- Clean device names by removing domain suffixes
+- Calculate hierarchical layout (core → distribution → access)
+- Create professional Visio diagrams with appropriate shapes and connectors
+- Apply consistent styling, spacing, and labeling
+
 ## Data Models
 
 ### NetworkLink
@@ -194,6 +223,60 @@ class DeviceInfo:
     platform: str
     depth: int
     visited: bool = False
+```
+
+### ConsolidatedLink
+```python
+@dataclass
+class ConsolidatedLink:
+    """Represents a consolidated connection between two devices for Visio diagrams."""
+    local_device: str
+    remote_device: str
+    interface_pairs: list[tuple[str, str]]  # [(local_int, remote_int), ...]
+    connection_type: str  # "single", "multiple", "trunk"
+    primary_platform: str
+    capabilities: str
+```
+
+### DeviceType
+```python
+from enum import Enum
+
+class DeviceType(Enum):
+    ROUTER = "router"
+    SWITCH = "switch" 
+    FIREWALL = "firewall"
+    ACCESS_POINT = "access_point"
+    UNKNOWN = "unknown"
+```
+
+### Position
+```python
+@dataclass
+class Position:
+    """Represents device position in Visio diagram."""
+    x: float
+    y: float
+    layer: int  # 0=core, 1=distribution, 2=access
+```
+
+### NetworkGraph
+```python
+@dataclass
+class NetworkGraph:
+    """Graph representation of network topology for layout calculation."""
+    devices: dict[str, DeviceNode]
+    connections: list[ConsolidatedLink]
+    
+@dataclass
+class DeviceNode:
+    name: str
+    clean_name: str
+    device_type: DeviceType
+    platform: str
+    capabilities: str
+    depth: int
+    connections: list[str]  # Connected device names
 ```
 
 ## Correctness Properties
@@ -285,6 +368,54 @@ Based on the prework analysis, I've identified properties that can be tested acr
 ### Property 22: Default Output Directory
 *For any* Excel export operation without a specified output directory, files should be placed in the "./reports" directory.
 **Validates: Requirements 5.6, 7.6**
+
+### Property 23: Visio File Generation
+*For any* network topology data, when Visio export is enabled, a .vsdx file should be generated with valid Visio format structure.
+**Validates: Requirements 11.1**
+
+### Property 24: Dual Export Generation
+*For any* network discovery with --generate-visio flag, both Excel (.xlsx) and Visio (.vsdx) files should be created in the output directory.
+**Validates: Requirements 11.2**
+
+### Property 25: Configuration-Driven Visio Export
+*For any* network discovery with generate_visio configuration enabled, Visio files should be generated without requiring CLI flags.
+**Validates: Requirements 11.3**
+
+### Property 26: Device Node Completeness
+*For any* network topology, every discovered device should appear as a node in the generated Visio diagram.
+**Validates: Requirements 11.4**
+
+### Property 27: Device Type Inference
+*For any* device with name and platform information, the inferred device type should be consistent and appropriate for the device characteristics.
+**Validates: Requirements 11.5**
+
+### Property 28: Connection Completeness
+*For any* network topology, every CDP adjacency should appear as a connection in the generated Visio diagram.
+**Validates: Requirements 11.6**
+
+### Property 29: Link Consolidation
+*For any* pair of devices with multiple CDP entries, they should be represented by a single connection in the Visio diagram with consolidated interface information.
+**Validates: Requirements 11.7**
+
+### Property 30: Hierarchical Layout
+*For any* network topology, devices should be positioned in the Visio diagram according to their depth level (core → distribution → access).
+**Validates: Requirements 11.8**
+
+### Property 31: Consistent Spacing
+*For any* network diagram, devices at the same hierarchical level should have consistent Y-coordinates and uniform spacing between levels.
+**Validates: Requirements 11.9**
+
+### Property 32: Domain Suffix Removal
+*For any* device name containing domain suffixes (.default, .local, .company.com), the suffix should be removed in the Visio diagram labels.
+**Validates: Requirements 11.10**
+
+### Property 33: Visio Filename Format
+*For any* Visio export, the generated filename should follow the format "cdp_topology_<SEED>_<YYYYMMDD_HHMM>.vsdx".
+**Validates: Requirements 11.11**
+
+### Property 34: Consistent Output Directory
+*For any* discovery session generating both Excel and Visio files, both file types should be placed in the same output directory.
+**Validates: Requirements 11.12**
 
 ## Error Handling
 

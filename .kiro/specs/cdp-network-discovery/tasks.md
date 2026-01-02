@@ -386,10 +386,113 @@ This implementation plan breaks down the CDP Network Discovery Tool into discret
     - Test log file creation and rotation
     - _Requirements: 8.1, 8.2_
 
-## Project Status: IMPLEMENTATION COMPLETE ✅
+- [ ] 22. Implement Visio network diagram generation
+  - [ ] 22.1 Add Visio generation configuration options
+    - Update ConfigManager to support generate_visio option with default false
+    - Update CLIParser to support --generate-visio flag
+    - Add visio_output_enabled configuration option
+    - _Requirements: 11.2, 11.3_
 
-**Current Version**: v1.0.24+  
+  - [ ] 22.2 Create VisioExporter class with network graph building
+    - Implement export_topology() method for .vsdx file generation
+    - Add _build_network_graph() method to create graph representation from links
+    - Implement _consolidate_connections() to merge multiple links between same devices
+    - _Requirements: 11.1, 11.4, 11.6, 11.7_
+
+  - [ ] 22.3 Implement device type inference and name cleaning
+    - Add _infer_device_type() method using device names, platforms, and capabilities
+    - Implement _clean_device_name() method to remove domain suffixes
+    - Support router, switch, firewall, and access point type detection
+    - _Requirements: 11.5, 11.10_
+
+  - [ ] 22.4 Implement hierarchical layout calculation
+    - Add _calculate_hierarchical_layout() method for positioning devices
+    - Organize devices by depth level (core → distribution → access)
+    - Implement consistent spacing and alignment algorithms
+    - _Requirements: 11.8, 11.9_
+
+  - [ ] 22.5 Create Visio document generation
+    - Implement _create_visio_document() method using python-vsdx library
+    - Add _add_device_shapes() method with appropriate device type icons
+    - Implement _add_connection_lines() method for CDP adjacencies
+    - Add _apply_network_styling() for professional appearance
+    - _Requirements: 11.1, 11.4, 11.6_
+
+  - [ ] 22.6 Integrate Visio export with main application
+    - Update main cdp_walk.py to call Visio export when enabled
+    - Ensure Visio files use same output directory as Excel reports
+    - Implement proper filename format: "cdp_topology_<SEED>_<YYYYMMDD_HHMM>.vsdx"
+    - _Requirements: 11.11, 11.12_
+
+  - [ ]* 22.7 Write property test for Visio file generation
+    - **Property 23: Visio File Generation**
+    - **Validates: Requirements 11.1**
+
+  - [ ]* 22.8 Write property test for dual export generation
+    - **Property 24: Dual Export Generation**
+    - **Validates: Requirements 11.2**
+
+  - [ ]* 22.9 Write property test for device node completeness
+    - **Property 26: Device Node Completeness**
+    - **Validates: Requirements 11.4**
+
+  - [ ]* 22.10 Write property test for device type inference
+    - **Property 27: Device Type Inference**
+    - **Validates: Requirements 11.5**
+
+  - [ ]* 22.11 Write property test for connection completeness
+    - **Property 28: Connection Completeness**
+    - **Validates: Requirements 11.6**
+
+  - [ ]* 22.12 Write property test for link consolidation
+    - **Property 29: Link Consolidation**
+    - **Validates: Requirements 11.7**
+
+  - [ ]* 22.13 Write property test for hierarchical layout
+    - **Property 30: Hierarchical Layout**
+    - **Validates: Requirements 11.8**
+
+  - [ ]* 22.14 Write property test for domain suffix removal
+    - **Property 32: Domain Suffix Removal**
+    - **Validates: Requirements 11.10**
+
+  - [ ]* 22.15 Write property test for Visio filename format
+    - **Property 33: Visio Filename Format**
+    - **Validates: Requirements 11.11**
+
+  - [ ]* 22.16 Write unit tests for Visio exporter functionality
+    - Test device type inference with various device names and platforms
+    - Test name cleaning with different domain suffixes
+    - Test link consolidation with multiple connections between devices
+    - Test hierarchical layout calculation
+    - _Requirements: 11.5, 11.7, 11.8, 11.10_
+
+- [ ] 23. Update dependencies and documentation
+  - [ ] 23.1 Update requirements.txt with Visio generation dependencies
+    - Add python-vsdx or vsdx library for Visio file generation
+    - Update version constraints for compatibility
+    - _Requirements: 11.1_
+
+  - [ ] 23.2 Update README.md with Visio generation documentation
+    - Document --generate-visio CLI flag usage
+    - Add configuration file options for Visio export
+    - Include examples of generated Visio diagrams
+    - Document device type inference rules
+    - _Requirements: Documentation standards_
+
+  - [ ] 23.3 Update build system for Visio dependencies
+    - Update build_exe.bat to include Visio library dependencies
+    - Test executable generation with new dependencies
+    - _Requirements: 10.4_
+
+- [ ] 24. Final checkpoint - Visio generation complete
+  - Ensure all tests pass, ask the user if questions arise.
+
+## Project Status: IMPLEMENTATION COMPLETE ✅ + NEW FEATURE DEVELOPMENT 🚧
+
+**Current Version**: v1.2.0 (Development)  
 **Last Updated**: January 2, 2026  
+**New Feature**: Visio Network Diagram Generation
 
 ### Implementation Status
 
@@ -407,6 +510,7 @@ This implementation plan breaks down the CDP Network Discovery Tool into discret
 - ✅ **Distribution**: Windows executable packaging and ZIP distribution creation
 - ✅ **Documentation**: Comprehensive README and supporting documentation
 - ✅ **Testing Suite**: Comprehensive unit tests, property-based tests, and integration tests
+- 🚧 **Visio Diagram Generation**: NEW - Professional network topology diagrams in Visio format
 
 ### Testing Status
 
@@ -431,7 +535,7 @@ This implementation plan breaks down the CDP Network Discovery Tool into discret
   - Error scenarios and configuration handling
   - DNS lookup and credential management workflows
 
-### Key Features Implemented
+### Key Features Implemented + In Development
 
 1. **Multi-Platform CDP Discovery**: Supports IOS, IOS-XE, and NX-OS with automatic platform detection
 2. **SSH/Telnet Fallback**: Robust connection handling with automatic fallback to telnet
@@ -443,6 +547,19 @@ This implementation plan breaks down the CDP Network Discovery Tool into discret
 8. **Security**: Credential masking, SSH key support, and credential filtering from logs
 9. **Windows Distribution**: PyInstaller-based executable with ZIP packaging
 10. **Comprehensive Testing**: Unit, property-based, and integration test coverage
+11. 🚧 **NEW: Visio Diagram Generation**: Professional network topology diagrams with hierarchical layout
+
+### New Feature: Visio Network Diagram Generation (v1.2.0)
+
+The new Visio diagram generation feature will provide:
+
+- **Professional Network Diagrams**: Generate .vsdx files with proper network topology visualization
+- **Device Type Inference**: Automatically detect routers, switches, firewalls, and access points from names/platforms
+- **Hierarchical Layout**: Organize devices following core → distribution → access conventions
+- **Link Consolidation**: Merge multiple connections between same devices for clarity
+- **Clean Labeling**: Remove domain suffixes and apply consistent naming
+- **Dual Export**: Generate both Excel reports and Visio diagrams simultaneously
+- **Configuration Control**: Enable/disable via CLI flag or configuration file
 
 ### Production Ready Features
 
@@ -462,3 +579,6 @@ The application has been successfully tested in production environments and incl
 - **Testing suite provides excellent coverage with unit, property-based, and integration tests**
 - **All optional property tests marked with `*` have been implemented and are passing**
 - **The implementation exceeds the original requirements with additional features like telnet fallback**
+- **NEW: Version 1.2.0 adds professional Visio diagram generation for network topology visualization**
+- **Visio feature includes device type inference, hierarchical layout, and link consolidation**
+- **Both Excel and Visio exports can be generated simultaneously for comprehensive documentation**
