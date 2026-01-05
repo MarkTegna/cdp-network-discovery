@@ -1,16 +1,27 @@
 # CDP Network Discovery Tool Dependencies
 # Author: Mark Oldham
-# Version: 1.0.0
+# Version: 1.2.x
 
 # SSH connection management for Cisco devices
-netmiko>=4.2.0
+netmiko>=4.2.0,<5.0.0
 
 # Excel file generation and formatting
-openpyxl>=3.1.0
+openpyxl>=3.1.0,<4.0.0
 
 # Property-based testing framework
-hypothesis>=6.82.0
+hypothesis>=6.82.0,<7.0.0
+
+# Microsoft Visio integration via pywin32 COM interface (Windows only)
+pywin32>=306,<400
+
+# PyInstaller for creating Windows executable
+pyinstaller>=5.13.0,<6.0.0
 
 # Standard library enhancements (if needed for older Python versions)
 # These are included in Python 3.11+ but listed for compatibility
-typing-extensions>=4.0.0
+typing-extensions>=4.0.0,<5.0.0
+
+# Development and testing dependencies (optional)
+# Uncomment for development environment
+# pytest>=7.0.0,<8.0.0
+# pytest-cov>=4.0.0,<5.0.0

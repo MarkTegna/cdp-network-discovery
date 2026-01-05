@@ -120,18 +120,18 @@ class CLIParser:
             help='Enable strict SSH host key checking'
         )
         
+        # Diagram generation flags
+        parser.add_argument(
+            '--generate-visio',
+            action='store_true',
+            default=config.get('generate_visio', False),
+            help='Generate Microsoft Visio network topology diagrams (.vsdx)'
+        )
+        
         # Authentication arguments (not stored in config for security)
         parser.add_argument(
             '--key',
             help='Path to SSH private key file for authentication'
-        )
-        
-        # Test option for saving credentials (WARNING: INSECURE)
-        parser.add_argument(
-            '--save-test-credentials',
-            action='store_true',
-            default=config.get('save_test_credentials', False),
-            help='TESTING ONLY: Save username/password to config file (INSECURE - remove before distribution)'
         )
         
         return parser
@@ -251,6 +251,10 @@ class CLIParser:
         # Check if any configuration updates are needed
         config_updates = {}
         
+        # Handle diagram generation flags - Visio is disabled by default
+        # Only enable Visio if explicitly requested via CLI flag or configuration
+        # (No default enabling logic needed - respects CLI and config settings)
+        
         # Update configuration with current argument values (excluding sensitive data)
         if args.seed_platform:
             config_updates['seed_platform'] = args.seed_platform
@@ -259,7 +263,7 @@ class CLIParser:
         config_updates['concurrency'] = args.concurrency
         config_updates['dns_lookup'] = args.dns_lookup
         config_updates['strict_hostkey_check'] = args.strict_hostkey_check
-        config_updates['save_test_credentials'] = args.save_test_credentials
+        config_updates['generate_visio'] = args.generate_visio
         
         if args.out_path:
             config_updates['out_path'] = args.out_path

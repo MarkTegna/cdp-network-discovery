@@ -335,6 +335,9 @@ class TestCLIParser(unittest.TestCase):
         self.assertFalse(args.dns_lookup)
         self.assertFalse(args.strict_hostkey_check)
         self.assertFalse(args.save_test_credentials)
+        self.assertFalse(args.generate_graphviz)
+        self.assertFalse(args.generate_powerpoint)
+        self.assertFalse(args.generate_diagrams)
 
     def test_boolean_flag_activation(self):
         """Test boolean flag activation.
@@ -345,13 +348,17 @@ class TestCLIParser(unittest.TestCase):
             '--seed-host', '192.168.1.1',
             '--dns-lookup',
             '--strict-hostkey-check',
-            '--save-test-credentials'
+            '--save-test-credentials',
+            '--generate-graphviz',
+            '--generate-powerpoint'
         ])
         
         # Test activated boolean values
         self.assertTrue(args.dns_lookup)
         self.assertTrue(args.strict_hostkey_check)
         self.assertTrue(args.save_test_credentials)
+        self.assertTrue(args.generate_graphviz)
+        self.assertTrue(args.generate_powerpoint)
 
     def test_help_text_generation(self):
         """Test that help text can be generated without errors.
@@ -432,6 +439,98 @@ class TestCLIParser(unittest.TestCase):
             '--concurrency', '100'  # Maximum valid value
         ])
         self.assertEqual(args.concurrency, 100)
+
+    def test_diagram_generation_flags(self):
+        """Test diagram generation flag functionality.
+        
+        Requirements: 7.10 - Visio diagram generation flag
+        """
+        # Test Visio diagram flag
+        args = self.cli_parser.parse_arguments([
+            '--seed-host', '192.168.1.1',
+            '--generate-visio'
+        ])
+        self.assertTrue(args.generate_visio)
+
+        # Test without Visio flag (should be False by default)
+        args = self.cli_parser.parse_arguments([
+            '--seed-host', '192.168.1.1'
+        ])
+        self.assertFalse(args.generate_visio)
+        self.assertFalse(args.generate_visio)
+
+    def test_visio_flag_explicit(self):
+        """Test that --generate-visio flag works correctly.
+        
+        Requirements: 7.10 - Visio diagram generation flag
+        """
+        # Test with explicit Visio flag
+        args = self.cli_parser.parse_arguments([
+            '--seed-host', '192.168.1.1',
+            '--generate-visio'
+        ])
+        self.assertTrue(args.generate_visio)
+        
+        # Test without any flags (should default to False)
+        args = self.cli_parser.parse_arguments([
+            '--seed-host', '192.168.1.1'
+        ])
+        self.assertFalse(args.generate_visio)
+
+    @patch('builtins.print')
+    def test_default_visio_generation(self, mock_print):
+        """Test default Visio generation when no diagram flags specified.
+        
+        Requirements: 7.11 - Excel reports by default
+        """
+        args = self.cli_parser.parse_arguments(['--seed-host', '192.168.1.1'])
+        
+        # Initially Visio flag should be disabled by default
+        self.assertFalse(args.generate_visio)
+        
+        # After validation, Visio should remain disabled by default
+        self.cli_parser.validate_required_options(args, self.config_manager)
+        self.assertFalse(args.generate_visio)
+        
+        # Should not print message about defaulting to Visio (since it's disabled by default)
+        # No print calls expected for diagram defaults
+
+    def test_multiple_diagram_flags(self):
+        """Test multiple diagram generation flags can be specified simultaneously.
+        
+        Requirements: 7.15 - Multiple diagram formats
+        """
+        args = self.cli_parser.parse_arguments([
+            '--seed-host', '192.168.1.1',
+            '--generate-visio',
+            '--generate-graphviz',
+            '--generate-powerpoint'
+        ])
+        
+        self.assertTrue(args.generate_visio)
+        self.assertTrue(args.generate_graphviz)
+        self.assertTrue(args.generate_powerpoint)
+
+    def test_diagram_flags_configuration_update(self):
+        """Test that diagram flags are saved to configuration.
+        
+        Requirements: 7.3 - Configuration management
+        """
+        args = self.cli_parser.parse_arguments([
+            '--seed-host', '192.168.1.1',
+            '--generate-visio',
+            '--generate-graphviz'
+        ])
+        
+        # Validate and update configuration
+        self.cli_parser.validate_required_options(args, self.config_manager)
+        
+        # Verify configuration was updated
+        config = self.config_manager.load_config()
+        self.assertTrue(config.get('generate_visio'))
+        self.assertTrue(config.get('generate_graphviz'))
+        self.assertFalse(config.get('generate_powerpoint'))
+        self.assertFalse(config.get('generate_diagrams'))
 
 
 if __name__ == '__main__':

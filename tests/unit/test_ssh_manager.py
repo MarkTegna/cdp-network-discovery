@@ -47,7 +47,8 @@ class TestSSHManager(unittest.TestCase):
         
         # Verify connection was established
         self.assertIsNotNone(result)
-        self.assertEqual(result, mock_connection)
+        self.assertEqual(result[0], mock_connection)  # First element is the connection
+        self.assertEqual(result[1], 'ssh')  # Second element is the connection type
         
         # Verify correct parameters were passed to ConnectHandler
         mock_connect_handler.assert_called_once()
@@ -161,8 +162,8 @@ class TestSSHManager(unittest.TestCase):
         
         result = self.ssh_manager.connect_device('192.168.1.1', 'ios', self.auth_params)
         
-        # Should return None for general failures
-        self.assertIsNone(result)
+        # Should return (None, None) for general failures
+        self.assertEqual(result, (None, None))
 
     @patch('cdp_walker.network.ssh_manager.ConnectHandler')
     def test_connect_device_auto_platform_detection(self, mock_connect_handler):

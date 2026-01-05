@@ -18,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from cdp_walker.version import get_version_info
-from cdp_walker.logging_config import setup_logging, get_logger
+from cdp_walker.logging_config import setup_logging, get_logger, generate_log_filename
 from cdp_walker.cli.cli_parser import CLIParser
 from cdp_walker.config.config_manager import ConfigManager
 from cdp_walker.auth.auth_manager import AuthManager
@@ -41,9 +41,19 @@ def main():
         # Parse command-line arguments
         args = cli_parser.parse_arguments()
         
-        # Set up logging based on arguments
+        # Determine output directory for log file (same as Excel files)
+        output_dir = args.output_dir if hasattr(args, 'output_dir') and args.output_dir else "./reports"
+        
+        # Generate automatic log file name using same convention as Excel files
+        # Use seed host if available, otherwise use a default name
+        seed_for_log = args.seed_host if hasattr(args, 'seed_host') and args.seed_host else "discovery"
+        auto_log_file = generate_log_filename(seed_for_log, output_dir)
+        
+        # Use provided log file or auto-generated one
+        log_file = args.log_file if hasattr(args, 'log_file') and args.log_file else auto_log_file
+        
+        # Set up logging with automatic log file creation
         log_level = "INFO"
-        log_file = args.log_file if hasattr(args, 'log_file') and args.log_file else None
         setup_logging(console_level=log_level, log_file=log_file)
         logger = get_logger(__name__)
         
@@ -55,6 +65,12 @@ def main():
         logger.info(f"Compile Date: {version_info['compile_date']}")
         logger.info(f"Build: {version_info['build_number']} ({version_info['build_date']})")
         logger.info("=" * 60)
+        
+        # Log the log file location for user reference
+        if log_file == auto_log_file:
+            logger.info(f"Log file automatically created: {log_file}")
+        else:
+            logger.info(f"Using specified log file: {log_file}")
         
         # Validate and update configuration with current arguments
         cli_parser.validate_required_options(args, config_manager)
@@ -141,6 +157,7 @@ def main():
             return 1
         
         # Export to Excel
+        excel_file = None
         try:
             logger.info("=" * 40)
             logger.info("PHASE 2: Excel Export Starting")
@@ -170,6 +187,53 @@ def main():
             # Don't return 1 here - we still want to show the summary
             logger.warning("Continuing without Excel export due to error")
         
+        # Export to PowerPoint diagrams if enabled (via CLI flag or configuration)
+        diagram_file = None
+        config_diagrams = config_manager.get_option('generate_diagrams', False)
+        # Handle both boolean and string values from configuration
+        if isinstance(config_diagrams, str):
+            config_diagrams_enabled = config_diagrams.lower() == 'true'
+        else:
+            config_diagrams_enabled = bool(config_diagrams)
+        
+        # Check individual diagram generation flags - Visio disabled by default
+        generate_visio = getattr(args, 'generate_visio', False) or config_manager.get_option('generate_visio', False)  # Default to False
+        
+        # Use same output directory as Excel
+        output_dir = args.output_dir if hasattr(args, 'output_dir') and args.output_dir else "./reports"
+        
+        # Generate Visio diagrams if enabled
+        if generate_visio:
+            try:
+                logger.info("=" * 40)
+                logger.info("PHASE 3: Microsoft Visio Diagram Export Starting")
+                logger.info("=" * 40)
+                
+                # Initialize Visio exporter
+                from cdp_walker.export.visio_exporter import VisioExporter
+                
+                # Convert exclusion strings to lists
+                exclude_platforms_list = [p.strip().lower() for p in exclude_platforms.split(',') if p.strip()] if exclude_platforms else []
+                exclude_capabilities_list = [c.strip().lower() for c in exclude_capabilities.split(',') if c.strip()] if exclude_capabilities else []
+                
+                visio_exporter = VisioExporter(output_dir, exclude_platforms_list, exclude_capabilities_list)
+                
+                # Export topology to Visio diagrams
+                logger.info(f"Generating Visio diagrams for {len(discovered_links)} network links...")
+                if network_walker.device_inventory:
+                    logger.info(f"Including {len(network_walker.device_inventory)} device inventory records...")
+                
+                visio_file = visio_exporter.export_topology(discovered_links, seed_host, network_walker.device_inventory)
+                
+                logger.info("=" * 40)
+                logger.info("PHASE 3: Microsoft Visio Diagram Export Complete")
+                logger.info(f"Visio diagrams generated successfully: {visio_file}")
+                logger.info("=" * 40)
+                
+            except Exception as e:
+                logger.error(f"Visio diagram export failed: {e}")
+                logger.warning("Continuing without Visio diagram export due to error")
+        
         # Final summary
         logger.info("=" * 60)
         logger.info("CDP Network Discovery completed successfully")
@@ -177,7 +241,20 @@ def main():
         logger.info(f"Successful connections: {len(network_walker.visited_devices)}")
         logger.info(f"Failed connections: {len(network_walker.failed_devices)}")
         logger.info(f"Network links discovered: {len(successful_links)}")
-        logger.info(f"Results exported to: {excel_file}")
+        
+        # Report export results
+        if excel_file:
+            logger.info(f"Excel report exported to: {excel_file}")
+        
+        # Report diagram exports
+        diagram_exports = []
+        if generate_visio and 'visio_file' in locals():
+            diagram_exports.append(f"Visio diagram: {visio_file}")
+        
+        if diagram_exports:
+            logger.info("Diagram exports:")
+            for export in diagram_exports:
+                logger.info(f"  - {export}")
         
         logger.info("=" * 60)
         

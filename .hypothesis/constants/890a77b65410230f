@@ -1,4 +1,0 @@
-# file: D:\MJODev\CiscoWalker\cdp_walker\network\ssh_manager.py
-# hypothesis_version: 6.148.9
-
-['#', '.log', 'Cisco IOS Software', 'Cisco IOS-XE', 'IOS \\(tm\\)', 'IOS-XE', 'NX-OS', 'Pattern not detected', 'allow_agent', 'auto', 'banner_timeout', 'cisco_ios', 'cisco_nxos', 'cisco_xe', 'conn_timeout', 'device_type', 'host', 'ios', 'iosxe', 'is_alive', 'key_file', 'log_file', 'look_for_keys', 'nxos', 'password', 'session_log', 'session_timeout', 'show version', 'ssh_key_file', 'timeout', 'use_keys', 'username']

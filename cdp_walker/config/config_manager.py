@@ -47,7 +47,9 @@ class ConfigManager:
             'output': {
                 'out_path': '',
                 'output_dir': './reports',
-                'log_file': ''
+                'log_file': '',
+                'generate_diagrams': 'false',
+                'generate_visio': 'false'
             },
             'discovery': {
                 'seed_platform': ''
@@ -57,11 +59,6 @@ class ConfigManager:
                 'exclude_ip_ranges': '10.70.0.0/16',
                 'exclude_platforms': 'linux, windows, unix, freebsd, openbsd, netbsd, solaris, aix, hp-ux, vmware, docker, kubernetes, phone, host phone, camera, printer, access point, wireless, server',
                 'exclude_capabilities': 'host phone, phone, camera, printer, server'
-            },
-            'testing': {
-                'save_test_credentials': 'false',
-                'test_username': '',
-                'test_password': ''
             }
         }
     
@@ -185,14 +182,13 @@ class ConfigManager:
             'out_path': 'output',
             'output_dir': 'output',
             'log_file': 'output',
+            'generate_diagrams': 'output',
+            'generate_visio': 'output',
             'seed_platform': 'discovery',
             'exclude_hostnames': 'exclusions',
             'exclude_ip_ranges': 'exclusions',
             'exclude_platforms': 'exclusions',
-            'exclude_capabilities': 'exclusions',
-            'save_test_credentials': 'testing',
-            'test_username': 'testing',
-            'test_password': 'testing'
+            'exclude_capabilities': 'exclusions'
         }
         return key_to_section.get(key)
     

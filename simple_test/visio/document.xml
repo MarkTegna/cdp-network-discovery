@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<VisioDocument xmlns="http://schemas.microsoft.com/office/visio/2012/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+    <DocumentSettings DefaultTabStyle="0" DefaultTextStyle="0" DefaultGuideStyle="0"/>
+    <Colors>
+        <ColorEntry IX="0" RGB="#000000"/>
+        <ColorEntry IX="1" RGB="#FFFFFF"/>
+    </Colors>
+    <Pages>
+        <Page ID="0" NameU="Page-1" Name="Page-1">
+            <PageSheet>
+                <Cell N="PageWidth" V="11" U="IN"/>
+                <Cell N="PageHeight" V="8.5" U="IN"/>
+            </PageSheet>
+        </Page>
+    </Pages>
+</VisioDocument>

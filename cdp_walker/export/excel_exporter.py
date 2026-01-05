@@ -104,7 +104,7 @@ class ExcelExporter:
             # Create device inventory sheet if inventory data is available
             if device_inventory and len(device_inventory) > 0:
                 self.logger.info(f"Creating device inventory sheet with {len(device_inventory)} devices...")
-                self._create_device_inventory_sheet(workbook, device_inventory)
+                self._create_device_inventory_sheet(workbook, device_inventory, seed_device)
             
             # Create individual device sheets
             device_count = len(set(link.local_device for link in links if link.status == "success"))
@@ -160,19 +160,20 @@ class ExcelExporter:
         # Format worksheet
         self._format_worksheet(sheet)
     
-    def _create_device_inventory_sheet(self, workbook: Workbook, device_inventory: List) -> None:
+    def _create_device_inventory_sheet(self, workbook: Workbook, device_inventory: List, seed_device: str) -> None:
         """Create device inventory sheet with comprehensive device information.
         
         Args:
             workbook: Excel workbook to add sheet to
             device_inventory: List of DeviceInventory objects
+            seed_device: Name/IP of the seed device (will be placed first)
         """
         sheet = workbook.create_sheet("Device Inventory", 1)
         
         # Define headers for device inventory
         headers = [
             "Hostname", "IP Address", "Platform", "Hardware Model", "Serial Number",
-            "Software Version", "IOS Version", "Last Reload Reason", "System Restart Time",
+            "Software Version", "Last Reload Reason", "System Restart Time",
             "Uptime", "Capabilities", 
             "Collection Timestamp", "Depth", "Status"
         ]
@@ -182,32 +183,106 @@ class ExcelExporter:
             cell = sheet.cell(row=1, column=col, value=header)
             cell.font = Font(bold=True)
         
+        # Sort device inventory: seed device first, then alphabetically by hostname
+        sorted_inventory = self._sort_device_inventory(device_inventory, seed_device)
+        
         # Add data rows
-        for row, inventory in enumerate(device_inventory, 2):
+        for row, inventory in enumerate(sorted_inventory, 2):
             sheet.cell(row=row, column=1, value=inventory.hostname)
             sheet.cell(row=row, column=2, value=inventory.ip_address)
             sheet.cell(row=row, column=3, value=inventory.platform)
             sheet.cell(row=row, column=4, value=inventory.hardware_model)
             sheet.cell(row=row, column=5, value=inventory.serial_number)
             sheet.cell(row=row, column=6, value=inventory.software_version)
-            sheet.cell(row=row, column=7, value=inventory.ios_version)
-            sheet.cell(row=row, column=8, value=inventory.last_reload_reason)
-            sheet.cell(row=row, column=9, value=inventory.system_restart_time)
-            sheet.cell(row=row, column=10, value=inventory.uptime)
-            sheet.cell(row=row, column=11, value=inventory.capabilities)
+            sheet.cell(row=row, column=7, value=inventory.last_reload_reason)
+            sheet.cell(row=row, column=8, value=inventory.system_restart_time)
+            sheet.cell(row=row, column=9, value=inventory.uptime)
+            sheet.cell(row=row, column=10, value=inventory.capabilities)
             
             # Format timestamp
             if inventory.collection_timestamp:
                 timestamp_str = inventory.collection_timestamp.strftime("%Y-%m-%d %H:%M:%S")
             else:
                 timestamp_str = ""
-            sheet.cell(row=row, column=12, value=timestamp_str)
+            sheet.cell(row=row, column=11, value=timestamp_str)
             
-            sheet.cell(row=row, column=13, value=inventory.depth)
-            sheet.cell(row=row, column=14, value=inventory.status)
+            sheet.cell(row=row, column=12, value=inventory.depth)
+            sheet.cell(row=row, column=13, value=inventory.status)
         
         # Format worksheet
         self._format_worksheet(sheet)
+    
+    def _sort_device_inventory(self, device_inventory: List, seed_device: str) -> List:
+        """Sort device inventory with seed device first, then alphabetically.
+        
+        Args:
+            device_inventory: List of DeviceInventory objects
+            seed_device: Name/IP of the seed device to place first
+            
+        Returns:
+            Sorted list with seed device first, others alphabetical by hostname
+        """
+        seed_devices = []
+        other_devices = []
+        
+        # Separate seed device from others
+        for inventory in device_inventory:
+            # Check if this device matches the seed device
+            # Compare hostname, IP address, or cleaned versions
+            is_seed = (
+                inventory.hostname == seed_device or
+                inventory.ip_address == seed_device or
+                self._clean_device_name(inventory.hostname) == self._clean_device_name(seed_device) or
+                (inventory.hostname and seed_device and 
+                 inventory.hostname.lower().strip() == seed_device.lower().strip())
+            )
+            
+            if is_seed:
+                seed_devices.append(inventory)
+            else:
+                other_devices.append(inventory)
+        
+        # Sort other devices alphabetically by hostname
+        other_devices.sort(key=lambda x: (x.hostname or "").lower())
+        
+        # Return seed devices first, then others
+        return seed_devices + other_devices
+    
+    def _clean_device_name(self, device_name: str) -> str:
+        """Clean device name for comparison by removing domain suffixes.
+        
+        Args:
+            device_name: Original device name
+            
+        Returns:
+            Cleaned device name without domain suffixes
+        """
+        if not device_name:
+            return ""
+        
+        # Common domain suffixes to remove for comparison
+        domain_suffixes = [
+            '.default',
+            '.local',
+            '.company.com',
+            '.corp.com',
+            '.internal',
+            '.lan',
+            '.domain.com',
+            '.example.com',
+            '.test.com',
+            '.dev.com'
+        ]
+        
+        cleaned_name = device_name.strip()
+        
+        # Remove domain suffixes (case-insensitive)
+        for suffix in domain_suffixes:
+            if cleaned_name.lower().endswith(suffix.lower()):
+                cleaned_name = cleaned_name[:-len(suffix)]
+                break  # Only remove one suffix
+        
+        return cleaned_name.strip()
     
     def _create_device_sheets(self, workbook: Workbook, links: List) -> None:
         """Create individual sheets for each discovered device.
@@ -292,6 +367,9 @@ class ExcelExporter:
         # Add autofilter if there's data
         if worksheet.max_row > 1:
             worksheet.auto_filter.ref = f"A1:{get_column_letter(worksheet.max_column)}{worksheet.max_row}"
+        
+        # Freeze top row and first column for better navigation
+        worksheet.freeze_panes = 'B2'
     
     def _clean_filename(self, filename: str) -> str:
         """Clean filename for Windows compatibility.

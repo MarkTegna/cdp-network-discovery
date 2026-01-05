@@ -1,4 +1,0 @@
-# file: D:\MJODev\CiscoWalker\cdp_walker\logging_config.py
-# hypothesis_version: 6.148.9
-
-['%Y-%m-%d %H:%M:%S', 'INFO', 'a', 'utf-8']

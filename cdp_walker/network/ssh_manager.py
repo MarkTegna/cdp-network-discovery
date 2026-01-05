@@ -65,8 +65,7 @@ class SSHManager:
                         (username, password, ssh_key_file, etc.)
         
         Returns:
-            Tuple of (ConnectHandler object, connection_type) if successful, 
-            (None, None) if both SSH and telnet fail
+            Tuple of (ConnectHandler, connection_type) if successful, (None, None) if both fail
             connection_type is either 'ssh' or 'telnet'
             
         Raises:

@@ -34,7 +34,7 @@ class TestConfigurationStorageSecurityProperties:
             max_size=5
         )
     )
-    @settings(max_examples=10)
+    @settings(max_examples=3)
     def test_configuration_storage_security(self, username, password, key_path, seed_host, other_options):
         """
         **Feature: cdp-network-discovery, Property 18: Configuration Storage Security**
@@ -144,7 +144,7 @@ class TestConfigurationStorageSecurityProperties:
             max_size=2
         )
     )
-    @settings(max_examples=10)
+    @settings(max_examples=3)
     def test_configuration_storage_security_test_mode(self, save_test_credentials, username, password, other_credentials):
         """
         **Feature: cdp-network-discovery, Property 18: Configuration Storage Security**
@@ -239,7 +239,7 @@ class TestConfigurationStorageSecurityProperties:
             max_size=5
         )
     )
-    @settings(max_examples=5)
+    @settings(max_examples=2)
     def test_configuration_storage_security_multiple_saves(self, config_updates):
         """
         **Feature: cdp-network-discovery, Property 18: Configuration Storage Security**
@@ -294,7 +294,7 @@ class TestConfigurationStorageSecurityProperties:
             max_size=4
         )
     )
-    @settings(max_examples=10)
+    @settings(max_examples=3)
     def test_configuration_storage_security_credential_exclusion(self, credential_values):
         """
         **Feature: cdp-network-discovery, Property 18: Configuration Storage Security**

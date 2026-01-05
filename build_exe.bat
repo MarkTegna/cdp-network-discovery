@@ -1,6 +1,7 @@
 @echo off
 REM CDP Network Discovery Tool - PyInstaller Build Script
 REM Author: Mark Oldham
+REM Version: 1.2.35 - COM-only Visio integration (no templates)
 
 echo ========================================
 echo CDP Network Discovery Tool Build Script
@@ -63,7 +64,7 @@ echo Building Windows executable...
 echo This may take several minutes...
 echo.
 
-pyinstaller ^
+python -m PyInstaller ^
     --onefile ^
     --console ^
     --name "cdp_walk" ^
@@ -76,6 +77,8 @@ pyinstaller ^
     --hidden-import "openpyxl.worksheet" ^
     --hidden-import "openpyxl.styles" ^
     --hidden-import "openpyxl.utils" ^
+    --hidden-import "win32com.client" ^
+    --hidden-import "pythoncom" ^
     --collect-all "netmiko" ^
     --collect-all "openpyxl" ^
     cdp_walk.py
@@ -112,6 +115,8 @@ echo dns_lookup = False >> "dist\cdp_walker_sample.ini"
 echo strict_hostkey_check = False >> "dist\cdp_walker_sample.ini"
 echo. >> "dist\cdp_walker_sample.ini"
 echo [output] >> "dist\cdp_walker_sample.ini"
+echo output_dir = ./reports >> "dist\cdp_walker_sample.ini"
+echo generate_visio = True >> "dist\cdp_walker_sample.ini"
 echo. >> "dist\cdp_walker_sample.ini"
 echo [discovery] >> "dist\cdp_walker_sample.ini"
 
@@ -123,6 +128,10 @@ echo ========================================
 echo.
 echo Executable location: dist\cdp_walk.exe
 echo Supporting files copied to dist\ directory
+echo.
+echo New in v1.2.x: Microsoft Visio integration via pywin32 COM interface
+echo Use --generate-visio flag to create professional network diagrams
+echo Visio integration uses native Windows COM interface (no templates required)
 echo.
 echo File size information:
 for %%f in ("dist\cdp_walk.exe") do echo Executable size: %%~zf bytes
@@ -137,23 +146,19 @@ echo   All dependencies are included in the executable
 echo.
 echo ========================================
 
-REM Optional: Test the executable
-set /p test_exe="Would you like to test the executable now? (y/n): "
-if /i "%test_exe%"=="y" (
+REM Test the executable automatically
+echo.
+echo Testing executable...
+cd dist
+cdp_walk.exe --help
+if errorlevel 1 (
     echo.
-    echo Testing executable...
-    cd dist
-    cdp_walk.exe --help
-    if errorlevel 1 (
-        echo.
-        echo WARNING: Executable test failed
-    ) else (
-        echo.
-        echo Executable test successful!
-    )
-    cd ..
+    echo WARNING: Executable test failed
+) else (
+    echo.
+    echo Executable test successful!
 )
+cd ..
 
 echo.
 echo Build script completed.
-pause

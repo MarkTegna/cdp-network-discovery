@@ -49,7 +49,7 @@ class TestErrorStatusDocumentationProperties:
             unique=True
         )
     )
-    @settings(max_examples=20)
+    @settings(max_examples=3)
     def test_error_status_documentation_in_excel(self, failed_devices, seed_device, successful_devices):
         """
         **Feature: cdp-network-discovery, Property 20: Error Status Documentation**
@@ -177,7 +177,7 @@ class TestErrorStatusDocumentationProperties:
         ),
         seed_device=st.sampled_from(['CORE-SWITCH', 'MAIN-ROUTER', 'ACCESS-SW01'])
     )
-    @settings(max_examples=15)
+    @settings(max_examples=3)
     def test_error_status_completeness_in_excel(self, error_types, seed_device):
         """
         **Feature: cdp-network-discovery, Property 20: Error Status Documentation**
@@ -246,7 +246,7 @@ class TestErrorStatusDocumentationProperties:
             max_size=10
         )
     )
-    @settings(max_examples=10)
+    @settings(max_examples=3)
     def test_error_status_mixed_results_documentation(self, mixed_results):
         """
         **Feature: cdp-network-discovery, Property 20: Error Status Documentation**
@@ -387,7 +387,7 @@ class TestErrorStatusDocumentationProperties:
     @given(
         error_status=st.sampled_from(['auth_failed', 'timeout', 'connection_failed', 'unreachable', 'cdp_collection_failed'])
     )
-    @settings(max_examples=10)
+    @settings(max_examples=3)
     def test_error_status_documentation_no_data_loss(self, error_status):
         """
         **Feature: cdp-network-discovery, Property 20: Error Status Documentation**

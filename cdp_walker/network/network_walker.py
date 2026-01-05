@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import datetime
 from typing import List, Set, Dict, Optional, Tuple
+from netmiko import ConnectHandler
 
 from ..version import get_version_info
 
@@ -119,6 +120,10 @@ class NetworkWalker:
         self.discovered_links: List[NetworkLink] = []
         self.device_inventory: List[DeviceInventory] = []
         
+        # Seed device tracking for deduplication (Requirement 12.2)
+        self.seed_device_ip: Optional[str] = None
+        self.seed_device_hostname: Optional[str] = None
+        
         # Error tracking
         self.failed_devices: Dict[str, str] = {}  # device -> error_reason
         
@@ -163,6 +168,10 @@ class NetworkWalker:
         self.discovered_links.clear()
         self.device_inventory.clear()
         self.failed_devices.clear()
+        
+        # Store seed device information for deduplication (Requirement 12.2)
+        self.seed_device_ip = seed_host
+        self.seed_device_hostname = seed_host  # Will be updated with actual hostname after connection
         
         # Add seed device to queue
         seed_device = DeviceInfo(
@@ -345,6 +354,11 @@ class NetworkWalker:
                 # Get device hostname from prompt or show hostname
                 actual_hostname = self._get_device_hostname(connection, device_ip)
                 
+                # Update seed device hostname if this is the seed device (Requirement 12.2)
+                if device.depth == 0 and device_ip == self.seed_device_ip:
+                    self.seed_device_hostname = actual_hostname
+                    self.logger.debug(f"Updated seed device hostname to: {actual_hostname}")
+                
                 # Collect device inventory FIRST (before CDP collection)
                 # This ensures we get device inventory even if CDP collection fails
                 try:
@@ -450,7 +464,7 @@ class NetworkWalker:
                 )
                 
                 if connection:
-                    self.logger.debug(f"Successfully connected to {device_ip} on attempt {attempt + 1} via {connection_type}")
+                    self.logger.debug(f"Successfully connected to {device_ip} on attempt {attempt + 1}")
                     return connection, connection_type
                     
             except Exception as e:
@@ -468,12 +482,6 @@ class NetworkWalker:
             self.logger.warning(f"All connection attempts failed for {device_ip}: No connection returned")
             
         return None, None
-        if last_exception:
-            self.logger.warning(f"All connection attempts failed for {device_ip}: {str(last_exception)}")
-        else:
-            self.logger.warning(f"All connection attempts failed for {device_ip}: No connection returned")
-            
-        return None
     
     def _collect_cdp_neighbors(self, connection, hostname: str, device_ip: str) -> Optional[List[CDPNeighbor]]:
         """
@@ -744,6 +752,14 @@ class NetworkWalker:
                     skipped_count += 1
                     continue
                 
+                # Check if this neighbor is the seed device (Requirement 12.1, 12.4)
+                if self._is_seed_device(neighbor.ip_address, neighbor.device_id):
+                    self.logger.info(f"Seed device deduplication: Skipping re-queuing of seed device "
+                                   f"{neighbor.device_id} ({neighbor.ip_address}) discovered by "
+                                   f"{device.hostname} - network links will still be created")
+                    skipped_count += 1
+                    continue
+                
                 # Add to queue
                 neighbor_device = DeviceInfo(
                     hostname=neighbor.device_id,
@@ -853,6 +869,80 @@ class NetworkWalker:
             
         except (ValueError, AttributeError):
             return False
+    
+    def _is_seed_device(self, device_ip: str, device_hostname: str) -> bool:
+        """
+        Check if a discovered neighbor matches the original seed device.
+        
+        Implements seed device deduplication logic (Requirement 12.1, 12.2):
+        - Compares IP addresses for exact match
+        - Compares hostnames (both original and cleaned versions)
+        - Handles cases where seed device hostname was updated after connection
+        
+        Args:
+            device_ip: IP address of the discovered neighbor
+            device_hostname: Hostname of the discovered neighbor
+            
+        Returns:
+            True if this neighbor is the seed device, False otherwise
+        """
+        if not self.seed_device_ip or not device_ip:
+            return False
+        
+        # Check IP address match (primary identifier)
+        if device_ip == self.seed_device_ip:
+            return True
+        
+        # Check hostname matches (both original and current seed hostname)
+        if device_hostname and self.seed_device_hostname:
+            # Direct hostname match
+            if device_hostname == self.seed_device_hostname:
+                return True
+            
+            # Clean hostname comparison (remove domain suffixes)
+            clean_neighbor = self._clean_device_name(device_hostname)
+            clean_seed = self._clean_device_name(self.seed_device_hostname)
+            if clean_neighbor and clean_seed and clean_neighbor == clean_seed:
+                return True
+        
+        return False
+    
+    def _clean_device_name(self, device_name: str) -> str:
+        """
+        Clean device name for comparison by removing domain suffixes.
+        
+        Args:
+            device_name: Original device name
+            
+        Returns:
+            Cleaned device name without domain suffixes
+        """
+        if not device_name:
+            return ""
+        
+        # Common domain suffixes to remove for comparison
+        domain_suffixes = [
+            '.default',
+            '.local',
+            '.company.com',
+            '.corp.com',
+            '.internal',
+            '.lan',
+            '.domain.com',
+            '.example.com',
+            '.test.com',
+            '.dev.com'
+        ]
+        
+        cleaned_name = device_name.strip()
+        
+        # Remove domain suffixes (case-insensitive)
+        for suffix in domain_suffixes:
+            if cleaned_name.lower().endswith(suffix.lower()):
+                cleaned_name = cleaned_name[:-len(suffix)]
+                break  # Only remove one suffix
+        
+        return cleaned_name.strip()
     
     def _get_device_hostname(self, connection, fallback_ip: str) -> str:
         """

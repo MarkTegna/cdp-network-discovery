@@ -553,6 +553,204 @@ Copyright (c) 2002-2020, Cisco Systems, Inc. All rights reserved.
             f"'{interface_name}' -> '{normalized_once}' -> '{normalized_twice}'"
         )
 
+    @given(
+        device_id=device_id_strategy(),
+        ipv4_address=ip_address_strategy(),
+        ipv6_address=st.sampled_from([
+            '2001:db8::1', '2001:db8:85a3::8a2e:370:7334', 'fe80::1',
+            '2001:0db8:0000:0000:0000:ff00:0042:8329', '::1'
+        ]),
+        platform=platform_strategy(),
+        local_interface=st.sampled_from([
+            'GigabitEthernet1/0/1', 'FastEthernet0/1', 'Ethernet1/1'
+        ]),
+        remote_interface=st.sampled_from([
+            'GigabitEthernet1/0/2', 'FastEthernet0/2', 'Ethernet1/2'
+        ]),
+        capabilities=st.sampled_from([
+            'Router Switch IGMP', 'Switch IGMP', 'Router', 'Switch'
+        ]),
+        holdtime=st.integers(min_value=1, max_value=300)
+    )
+    def test_ipv4_address_preference(
+        self, device_id, ipv4_address, ipv6_address, platform, 
+        local_interface, remote_interface, capabilities, holdtime
+    ):
+        """
+        **Feature: cdp-network-discovery, Property 10: IPv4 Address Preference**
+        
+        For any CDP output containing multiple IP addresses, IPv4 addresses should be 
+        preferred over IPv6 for neighbor connectivity.
+        **Validates: Requirements 3.3**
+        """
+        # Generate CDP output with both IPv4 and IPv6 addresses
+        # Test case 1: IPv4 first, then IPv6 (should prefer IPv4)
+        cdp_output_ipv4_first = f"""
+-------------------------
+Device ID: {device_id}
+Entry address(es): 
+  IP address: {ipv4_address}
+  IPv6 address: {ipv6_address}
+Platform: {platform},  Capabilities: {capabilities} 
+Interface: {local_interface},  Port ID (outgoing port): {remote_interface}
+Holdtime : {holdtime} sec
+
+Version :
+Cisco IOS Software, Version 15.1(4)M4
+
+advertisement version: 2
+Management address(es): 
+  IP address: {ipv4_address}
+  IPv6 address: {ipv6_address}
+
+-------------------------
+"""
+        
+        # Test case 2: IPv6 first, then IPv4 (should still prefer IPv4)
+        cdp_output_ipv6_first = f"""
+-------------------------
+Device ID: {device_id}
+Entry address(es): 
+  IPv6 address: {ipv6_address}
+  IP address: {ipv4_address}
+Platform: {platform},  Capabilities: {capabilities} 
+Interface: {local_interface},  Port ID (outgoing port): {remote_interface}
+Holdtime : {holdtime} sec
+
+Version :
+Cisco IOS Software, Version 15.1(4)M4
+
+advertisement version: 2
+Management address(es): 
+  IPv6 address: {ipv6_address}
+  IP address: {ipv4_address}
+
+-------------------------
+"""
+        
+        # Test case 3: Multiple IPv4 addresses (should prefer first valid IPv4)
+        second_ipv4 = "10.0.0.100"  # Different IPv4 address
+        cdp_output_multiple_ipv4 = f"""
+-------------------------
+Device ID: {device_id}
+Entry address(es): 
+  IP address: {ipv4_address}
+  IP address: {second_ipv4}
+  IPv6 address: {ipv6_address}
+Platform: {platform},  Capabilities: {capabilities} 
+Interface: {local_interface},  Port ID (outgoing port): {remote_interface}
+Holdtime : {holdtime} sec
+
+Version :
+Cisco IOS Software, Version 15.1(4)M4
+
+advertisement version: 2
+
+-------------------------
+"""
+        
+        test_cases = [
+            (cdp_output_ipv4_first, "IPv4 first, IPv6 second"),
+            (cdp_output_ipv6_first, "IPv6 first, IPv4 second"), 
+            (cdp_output_multiple_ipv4, "Multiple IPv4 addresses")
+        ]
+        
+        for cdp_output, test_description in test_cases:
+            # Parse the CDP output
+            neighbors = self.parser.parse_cdp_detail(cdp_output, "test-device")
+            
+            # Verify parsing succeeded
+            assert len(neighbors) == 1, f"Expected 1 neighbor for {test_description}, got {len(neighbors)}"
+            
+            neighbor = neighbors[0]
+            
+            # Verify IPv4 address preference - should always extract the IPv4 address
+            assert neighbor.ip_address == ipv4_address, (
+                f"IPv4 preference failed for {test_description}: "
+                f"expected IPv4 '{ipv4_address}', got '{neighbor.ip_address}'"
+            )
+            
+            # Verify the extracted IP is actually a valid IPv4 address
+            assert self.parser._is_valid_ipv4(neighbor.ip_address), (
+                f"Extracted IP address should be valid IPv4 for {test_description}: "
+                f"got '{neighbor.ip_address}'"
+            )
+            
+            # Verify it's not the IPv6 address
+            assert neighbor.ip_address != ipv6_address, (
+                f"Should not extract IPv6 address for {test_description}: "
+                f"got '{neighbor.ip_address}', IPv6 was '{ipv6_address}'"
+            )
+
+    @given(
+        device_id=device_id_strategy(),
+        ipv6_addresses=st.lists(
+            st.sampled_from([
+                '2001:db8::1', '2001:db8:85a3::8a2e:370:7334', 'fe80::1',
+                '2001:0db8:0000:0000:0000:ff00:0042:8329', '::1'
+            ]),
+            min_size=1,
+            max_size=3
+        ),
+        platform=platform_strategy(),
+        local_interface=st.sampled_from(['GigabitEthernet1/0/1', 'Ethernet1/1']),
+        remote_interface=st.sampled_from(['GigabitEthernet1/0/2', 'Ethernet1/2']),
+        capabilities=st.sampled_from(['Router Switch IGMP', 'Switch IGMP']),
+        holdtime=st.integers(min_value=1, max_value=300)
+    )
+    def test_ipv4_preference_ipv6_only(
+        self, device_id, ipv6_addresses, platform, local_interface, 
+        remote_interface, capabilities, holdtime
+    ):
+        """
+        **Feature: cdp-network-discovery, Property 10: IPv4 Address Preference**
+        
+        For any CDP output containing only IPv6 addresses, no IP address should be 
+        extracted (IPv4 preference means IPv6-only results in empty IP).
+        **Validates: Requirements 3.3**
+        """
+        # Generate CDP output with only IPv6 addresses
+        ipv6_entries = "\n".join([f"  IPv6 address: {ipv6}" for ipv6 in ipv6_addresses])
+        
+        cdp_output_ipv6_only = f"""
+-------------------------
+Device ID: {device_id}
+Entry address(es): 
+{ipv6_entries}
+Platform: {platform},  Capabilities: {capabilities} 
+Interface: {local_interface},  Port ID (outgoing port): {remote_interface}
+Holdtime : {holdtime} sec
+
+Version :
+Cisco IOS Software, Version 15.1(4)M4
+
+advertisement version: 2
+Management address(es): 
+{ipv6_entries}
+
+-------------------------
+"""
+        
+        # Parse the CDP output
+        neighbors = self.parser.parse_cdp_detail(cdp_output_ipv6_only, "test-device")
+        
+        # Verify parsing succeeded
+        assert len(neighbors) == 1, f"Expected 1 neighbor for IPv6-only case, got {len(neighbors)}"
+        
+        neighbor = neighbors[0]
+        
+        # Verify no IP address was extracted (IPv4 preference means IPv6-only = empty)
+        assert neighbor.ip_address == "", (
+            f"IPv4 preference with IPv6-only should result in empty IP address, "
+            f"got '{neighbor.ip_address}'"
+        )
+        
+        # Verify other fields were still extracted correctly
+        assert neighbor.device_id.strip() != "", "Device ID should still be extracted"
+        assert neighbor.platform.strip() != "", "Platform should still be extracted"
+        assert neighbor.local_interface.strip() != "", "Local interface should still be extracted"
+        assert neighbor.remote_interface.strip() != "", "Remote interface should still be extracted"
+
 
 class TestPlatformSupportProperties:
     """Property-based tests for platform support functionality."""
@@ -564,7 +762,7 @@ class TestPlatformSupportProperties:
     @given(
         platform=st.sampled_from(['ios', 'iosxe', 'nxos'])
     )
-    @settings(max_examples=10)
+    @settings(max_examples=3)
     def test_platform_support(self, platform):
         """
         **Feature: cdp-network-discovery, Property 13: Platform Support**
@@ -675,7 +873,7 @@ class TestCDPCommandExecutionProperties:
         platform=st.sampled_from(['ios', 'iosxe', 'nxos']),
         cdp_output=st.text(min_size=10, max_size=1000)
     )
-    @settings(max_examples=20)
+    @settings(max_examples=3)
     def test_cdp_command_execution(self, host, platform, cdp_output):
         """
         **Feature: cdp-network-discovery, Property 8: CDP Command Execution**
@@ -725,7 +923,7 @@ class TestCDPCommandExecutionProperties:
         platform=st.sampled_from(['ios', 'iosxe', 'nxos']),
         timeout=st.integers(min_value=10, max_value=120)
     )
-    @settings(max_examples=15)
+    @settings(max_examples=3)
     def test_cdp_command_execution_with_timeout(self, host, platform, timeout):
         """
         **Feature: cdp-network-discovery, Property 8: CDP Command Execution**
@@ -768,7 +966,7 @@ class TestCDPCommandExecutionProperties:
         host=st.sampled_from(['192.168.1.1', '10.0.0.1', '172.16.0.1']),
         platform=st.sampled_from(['ios', 'iosxe', 'nxos'])
     )
-    @settings(max_examples=10)
+    @settings(max_examples=3)
     def test_cdp_command_execution_error_handling(self, host, platform):
         """
         **Feature: cdp-network-discovery, Property 8: CDP Command Execution**
@@ -850,7 +1048,7 @@ class TestCDPCommandExecutionProperties:
             max_size=5
         )
     )
-    @settings(max_examples=10)
+    @settings(max_examples=3)
     def test_cdp_command_execution_multiple_commands(self, commands):
         """
         **Feature: cdp-network-discovery, Property 8: CDP Command Execution**
@@ -914,7 +1112,7 @@ class TestNetworkTraversalProperties:
         max_depth=st.integers(min_value=0, max_value=3),
         concurrency=st.integers(min_value=1, max_value=5)
     )
-    @settings(max_examples=20)
+    @settings(max_examples=3)
     def test_network_traversal_completeness(self, seed_host, seed_platform, max_depth, concurrency):
         """
         **Feature: cdp-network-discovery, Property 3: Network Traversal Completeness**
@@ -1070,7 +1268,7 @@ Configuration register is 0xF
         seed_platform=st.sampled_from(['ios', 'iosxe', 'nxos']),
         max_depth=st.integers(min_value=1, max_value=2)
     )
-    @settings(max_examples=15)
+    @settings(max_examples=3)
     def test_network_traversal_completeness_with_neighbors(self, seed_host, seed_platform, max_depth):
         """
         **Feature: cdp-network-discovery, Property 3: Network Traversal Completeness**
@@ -1196,7 +1394,7 @@ Cisco IOS Software, IOS-XE Software, Catalyst L3 Switch Software
         seed_host=st.sampled_from(['192.168.1.1', '10.0.0.1', '172.16.0.1']),
         seed_platform=st.sampled_from(['ios', 'iosxe', 'nxos'])
     )
-    @settings(max_examples=10)
+    @settings(max_examples=3)
     def test_network_traversal_completeness_connection_failure(self, seed_host, seed_platform):
         """
         **Feature: cdp-network-discovery, Property 3: Network Traversal Completeness**

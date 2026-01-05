@@ -77,7 +77,6 @@ def main():
     patterns = [
         "*.ini",
         "**/*.ini",
-        "test_*.ini",
         "cdp_walker.ini"
     ]
     
@@ -87,13 +86,24 @@ def main():
     # Remove duplicates and sort
     ini_files = sorted(list(set(ini_files)))
     
+    # Exclude test_creds.ini from cleaning (keep it in development directory)
+    ini_files = [f for f in ini_files if not f.endswith('test_creds.ini')]
+    
     if not ini_files:
-        print("No .ini files found.")
+        print("No .ini files found to clean.")
         return
     
-    print(f"Found {len(ini_files)} configuration files:")
+    print(f"Found {len(ini_files)} configuration files to clean:")
     for ini_file in ini_files:
         print(f"  - {ini_file}")
+    
+    # Note about excluded files
+    excluded_files = [f for f in glob.glob("**/*.ini", recursive=True) if f.endswith('test_creds.ini')]
+    if excluded_files:
+        print(f"\nExcluded from cleaning (development only):")
+        for excluded_file in excluded_files:
+            print(f"  - {excluded_file}")
+    
     print()
     
     # Clean each file
@@ -114,7 +124,7 @@ def main():
     print("IMPORTANT REMINDERS:")
     print("- Always run this script before creating distribution packages")
     print("- Always run this script before pushing to GitHub")
-    print("- Test credentials are for development/testing only")
+    print("- test_creds.ini is preserved for development use")
     print("- Never distribute files containing real credentials")
 
 

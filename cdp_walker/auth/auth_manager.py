@@ -13,6 +13,7 @@ import logging
 import configparser
 
 from ..version import get_version_info
+from ..logging_config import get_credential_filter
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,10 @@ class AuthManager:
                     logger.warning("Remove test_creds.ini before distribution!")
                     self._username = username
                     self._password = password
+                    # Register credentials with the filter
+                    credential_filter = get_credential_filter()
+                    credential_filter.add_credential_value(username)
+                    credential_filter.add_credential_value(password)
                     return username, password
             
             # Check for test credentials in config file
@@ -66,6 +71,10 @@ class AuthManager:
                         logger.warning("Remove test credentials before distribution!")
                         self._username = test_username
                         self._password = test_password
+                        # Register credentials with the filter
+                        credential_filter = get_credential_filter()
+                        credential_filter.add_credential_value(test_username)
+                        credential_filter.add_credential_value(test_password)
                         return test_username, test_password
             
             # Prompt for username
@@ -81,6 +90,11 @@ class AuthManager:
             # Store credentials for reuse across connections
             self._username = username
             self._password = password
+            
+            # Register credentials with the filter to prevent them from appearing in logs
+            credential_filter = get_credential_filter()
+            credential_filter.add_credential_value(username)
+            credential_filter.add_credential_value(password)
             
             # Save to config if test mode is enabled
             if self.config_manager:
@@ -136,6 +150,9 @@ class AuthManager:
                 ssh_params['use_keys'] = True
                 ssh_params['key_file'] = key_path
                 logger.info(f"Using SSH key authentication: {key_path}")
+                # Register key path with credential filter
+                credential_filter = get_credential_filter()
+                credential_filter.add_credential_value(key_path)
             else:
                 logger.warning(f"Invalid SSH key file: {key_path}, falling back to password auth")
         
@@ -208,6 +225,14 @@ class AuthManager:
     
     def clear_credentials(self) -> None:
         """Clear stored credentials from memory."""
+        # Remove credentials from the filter
+        if self._username or self._password:
+            credential_filter = get_credential_filter()
+            if self._username:
+                credential_filter.remove_credential_value(self._username)
+            if self._password:
+                credential_filter.remove_credential_value(self._password)
+        
         self._username = None
         self._password = None
         logger.debug("Credentials cleared from memory")

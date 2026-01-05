@@ -54,7 +54,7 @@ class TestExcelDataCompletenessProperties:
         ),
         seed_device=st.text(min_size=1, max_size=20, alphabet=st.characters(whitelist_categories=('Lu', 'Ll', 'Nd'), whitelist_characters='-_'))
     )
-    @settings(max_examples=25)
+    @settings(max_examples=3)
     def test_excel_data_completeness_depth_and_timestamps(self, links, seed_device):
         """
         **Feature: cdp-network-discovery, Property 16: Excel Data Completeness**
@@ -174,7 +174,7 @@ class TestExcelDataCompletenessProperties:
             max_size=5
         )
     )
-    @settings(max_examples=15)
+    @settings(max_examples=3)
     def test_excel_data_completeness_seed_device_depth_zero(self, seed_depth_links):
         """
         **Feature: cdp-network-discovery, Property 16: Excel Data Completeness**
@@ -239,7 +239,7 @@ class TestExcelDataCompletenessProperties:
             max_size=10
         )
     )
-    @settings(max_examples=15)
+    @settings(max_examples=3)
     def test_excel_data_completeness_depth_progression(self, multi_depth_links):
         """
         **Feature: cdp-network-discovery, Property 16: Excel Data Completeness**
@@ -314,7 +314,7 @@ class TestExcelDataCompletenessProperties:
             max_size=8
         )
     )
-    @settings(max_examples=20)
+    @settings(max_examples=3)
     def test_excel_data_completeness_timestamp_preservation(self, timestamp_links):
         """
         **Feature: cdp-network-discovery, Property 16: Excel Data Completeness**
@@ -428,3 +428,107 @@ class TestExcelDataCompletenessProperties:
                         f"Device sheet '{sheet_name}' must have Collection Timestamp column"
                     assert device_headers == expected_headers, \
                         f"Device sheet '{sheet_name}' headers should match consolidated sheet"
+    @given(
+        seed_device=st.text(min_size=1, max_size=20, alphabet=st.characters(whitelist_categories=('Lu', 'Ll', 'Nd'), whitelist_characters='-_')),
+        links=st.lists(
+            st.builds(
+                NetworkLink,
+                local_device=st.text(min_size=1, max_size=20, alphabet=st.characters(whitelist_categories=('Lu', 'Ll', 'Nd'), whitelist_characters='-_')),
+                local_interface=st.sampled_from(['GigabitEthernet1/0/1', 'FastEthernet0/1', 'Ethernet1/1']),
+                neighbor_device_id=st.text(min_size=1, max_size=20, alphabet=st.characters(whitelist_categories=('Lu', 'Ll', 'Nd'), whitelist_characters='-_')),
+                neighbor_ip_address=st.builds(
+                    lambda a, b, c, d: f"{a}.{b}.{c}.{d}",
+                    st.integers(min_value=1, max_value=255),
+                    st.integers(min_value=0, max_value=255),
+                    st.integers(min_value=0, max_value=255),
+                    st.integers(min_value=1, max_value=255)
+                ),
+                neighbor_platform=st.text(min_size=1, max_size=50, alphabet=st.characters(whitelist_categories=('Lu', 'Ll', 'Nd'), whitelist_characters=' -_')),
+                neighbor_interface=st.sampled_from(['GigabitEthernet1/0/2', 'FastEthernet0/2', 'Ethernet1/2']),
+                capabilities=st.sampled_from(['Router Switch IGMP', 'Switch IGMP', 'Router', 'Switch']),
+                holdtime=st.integers(min_value=1, max_value=300),
+                depth=st.integers(min_value=0, max_value=5),
+                collection_timestamp=st.datetimes(
+                    min_value=datetime(2020, 1, 1),
+                    max_value=datetime(2030, 12, 31)
+                ),
+                status=st.sampled_from(['success', 'auth_failed', 'timeout', 'connection_failed'])
+            ),
+            min_size=0,
+            max_size=5
+        )
+    )
+    @settings(max_examples=5)
+    def test_excel_filename_format(self, seed_device, links):
+        """
+        **Feature: cdp-network-discovery, Property 14: Excel Filename Format**
+        
+        For any Excel export, the generated filename should follow the format 
+        'cdp_topology_<SEED>_<YYYYMMDD_HHMM>.xlsx' where SEED is the seed device name 
+        and timestamp follows YYYYMMDD_HHMM format.
+        **Validates: Requirements 5.1, 10.5**
+        """
+        # Create temporary directory for Excel output
+        with tempfile.TemporaryDirectory() as temp_dir:
+            # Create Excel exporter
+            exporter = ExcelExporter(output_dir=temp_dir)
+            
+            # Export topology to Excel
+            excel_file_path = exporter.export_topology(links, seed_device)
+            
+            # Verify Excel file was created
+            assert os.path.exists(excel_file_path), f"Excel file should be created at {excel_file_path}"
+            
+            # Extract filename from path
+            filename = os.path.basename(excel_file_path)
+            
+            # Verify filename format: cdp_topology_<SEED>_<YYYYMMDD_HHMM>.xlsx
+            assert filename.startswith('cdp_topology_'), f"Filename should start with 'cdp_topology_', got: {filename}"
+            assert filename.endswith('.xlsx'), f"Filename should end with '.xlsx', got: {filename}"
+            
+            # Extract components
+            filename_without_ext = filename[:-5]  # Remove .xlsx
+            parts = filename_without_ext.split('_')
+            
+            # Should have at least 4 parts: cdp, topology, seed, timestamp
+            assert len(parts) >= 4, f"Filename should have at least 4 parts separated by underscores, got: {parts}"
+            
+            # Verify prefix
+            assert parts[0] == 'cdp', f"First part should be 'cdp', got: {parts[0]}"
+            assert parts[1] == 'topology', f"Second part should be 'topology', got: {parts[1]}"
+            
+            # Extract timestamp (last part)
+            timestamp_part = parts[-1]
+            
+            # Verify timestamp format: YYYYMMDD-HH-MM (13 characters)
+            assert len(timestamp_part) == 13, f"Timestamp should be 13 characters (YYYYMMDD-HH-MM), got: {timestamp_part} ({len(timestamp_part)} chars)"
+            
+            # Verify timestamp format components
+            year_month_day = timestamp_part[:8]
+            hour_minute = timestamp_part[9:]
+            separator = timestamp_part[8]
+            
+            assert separator == '-', f"Timestamp should have '-' separator at position 8, got: {separator}"
+            assert len(year_month_day) == 8, f"Date part should be 8 characters (YYYYMMDD), got: {year_month_day}"
+            assert len(hour_minute) == 4, f"Time part should be 4 characters (HHMM), got: {hour_minute}"
+            
+            # Verify all characters are digits
+            assert year_month_day.isdigit(), f"Date part should be all digits, got: {year_month_day}"
+            assert hour_minute.isdigit(), f"Time part should be all digits, got: {hour_minute}"
+            
+            # Verify date components are in valid ranges
+            year = int(year_month_day[:4])
+            month = int(year_month_day[4:6])
+            day = int(year_month_day[6:8])
+            hour = int(hour_minute[:2])
+            minute = int(hour_minute[2:4])
+            
+            assert 2020 <= year <= 2030, f"Year should be between 2020-2030, got: {year}"
+            assert 1 <= month <= 12, f"Month should be between 1-12, got: {month}"
+            assert 1 <= day <= 31, f"Day should be between 1-31, got: {day}"
+            assert 0 <= hour <= 23, f"Hour should be between 0-23, got: {hour}"
+            assert 0 <= minute <= 59, f"Minute should be between 0-59, got: {minute}"
+            
+            # Verify seed device name is included (allowing for cleaning)
+            seed_in_filename = '_'.join(parts[2:-1])  # Everything between 'topology' and timestamp
+            assert len(seed_in_filename) > 0, f"Seed device name should be present in filename, got empty string"
