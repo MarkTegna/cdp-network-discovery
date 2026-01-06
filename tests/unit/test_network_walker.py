@@ -636,6 +636,94 @@ class TestNetworkWalker(unittest.TestCase):
         # Verify seed device was processed
         self.assertIn('boro-core-a', walker.visited_devices)
 
+    def test_vtp_version_parsing(self):
+        """Test VTP version parsing from various VTP status outputs.
+        Requirements: VTP version collection feature
+        """
+        # Create NetworkWalker for testing
+        walker = NetworkWalker(max_depth=1, concurrency=1, auth_params=self.auth_params,
+                              exclude_platforms="", exclude_capabilities="")
+        
+        # Test VTP version 2 parsing
+        vtp_output_v2 = """
+VTP Version                     : 2
+Configuration Revision          : 0
+Maximum VLANs supported locally : 1005
+Number of existing VLANs        : 5
+VTP Operating Mode              : Server
+VTP Domain Name                 : 
+VTP Pruning Mode                : Disabled
+VTP V2 Mode                     : Disabled
+VTP Traps Generation            : Disabled
+        """
+        result = walker._parse_vtp_version(vtp_output_v2)
+        self.assertEqual(result, "2")
+        
+        # Test VTP version 3 parsing
+        vtp_output_v3 = """
+VTP Version capable             : 1 to 3
+VTP version running             : 3
+VTP Domain Name                 : TESTDOMAIN
+VTP Pruning Mode                : Enabled
+VTP Traps Generation            : Disabled
+        """
+        result = walker._parse_vtp_version(vtp_output_v3)
+        self.assertEqual(result, "3")
+        
+        # Test VTP transparent mode
+        vtp_output_transparent = """
+VTP Version                     : 2
+Configuration Revision          : 0
+Maximum VLANs supported locally : 1005
+Number of existing VLANs        : 5
+VTP Operating Mode              : Transparent
+VTP Domain Name                 : 
+VTP Pruning Mode                : Disabled
+        """
+        result = walker._parse_vtp_version(vtp_output_transparent)
+        self.assertEqual(result, "Transparent")
+        
+        # Test VTP disabled
+        vtp_output_disabled = """
+VTP is disabled
+        """
+        result = walker._parse_vtp_version(vtp_output_disabled)
+        self.assertEqual(result, "Disabled")
+        
+        # Test VTP off mode
+        vtp_output_off = """
+VTP Version                     : 2
+VTP Operating Mode              : Off
+        """
+        result = walker._parse_vtp_version(vtp_output_off)
+        self.assertEqual(result, "Off")
+        
+        # Test empty/invalid output
+        result = walker._parse_vtp_version("")
+        self.assertEqual(result, "")
+        
+        result = walker._parse_vtp_version("Invalid VTP output")
+        self.assertEqual(result, "")
+
+    def test_device_inventory_with_vtp_version(self):
+        """Test that device inventory includes VTP version field.
+        Requirements: VTP version collection feature
+        """
+        # Create a DeviceInventory object with VTP version
+        inventory = DeviceInventory(
+            hostname="TEST-SWITCH",
+            ip_address="192.168.1.100",
+            platform="cisco WS-C2960X-48FPD-L",
+            vtp_version="2",
+            collection_timestamp=datetime.now(),
+            depth=0,
+            status="success"
+        )
+        
+        # Verify VTP version field exists and is accessible
+        self.assertEqual(inventory.vtp_version, "2")
+        self.assertTrue(hasattr(inventory, 'vtp_version'))
+
 
 if __name__ == '__main__':
     unittest.main()

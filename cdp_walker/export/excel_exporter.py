@@ -173,7 +173,7 @@ class ExcelExporter:
         # Define headers for device inventory
         headers = [
             "Hostname", "IP Address", "Platform", "Hardware Model", "Serial Number",
-            "Software Version", "Last Reload Reason", "System Restart Time",
+            "Software Version", "VTP Version", "Last Reload Reason", "System Restart Time",
             "Uptime", "Capabilities", 
             "Collection Timestamp", "Depth", "Status"
         ]
@@ -194,20 +194,21 @@ class ExcelExporter:
             sheet.cell(row=row, column=4, value=inventory.hardware_model)
             sheet.cell(row=row, column=5, value=inventory.serial_number)
             sheet.cell(row=row, column=6, value=inventory.software_version)
-            sheet.cell(row=row, column=7, value=inventory.last_reload_reason)
-            sheet.cell(row=row, column=8, value=inventory.system_restart_time)
-            sheet.cell(row=row, column=9, value=inventory.uptime)
-            sheet.cell(row=row, column=10, value=inventory.capabilities)
+            sheet.cell(row=row, column=7, value=inventory.vtp_version)
+            sheet.cell(row=row, column=8, value=inventory.last_reload_reason)
+            sheet.cell(row=row, column=9, value=inventory.system_restart_time)
+            sheet.cell(row=row, column=10, value=inventory.uptime)
+            sheet.cell(row=row, column=11, value=inventory.capabilities)
             
             # Format timestamp
             if inventory.collection_timestamp:
                 timestamp_str = inventory.collection_timestamp.strftime("%Y-%m-%d %H:%M:%S")
             else:
                 timestamp_str = ""
-            sheet.cell(row=row, column=11, value=timestamp_str)
+            sheet.cell(row=row, column=12, value=timestamp_str)
             
-            sheet.cell(row=row, column=12, value=inventory.depth)
-            sheet.cell(row=row, column=13, value=inventory.status)
+            sheet.cell(row=row, column=13, value=inventory.depth)
+            sheet.cell(row=row, column=14, value=inventory.status)
         
         # Format worksheet
         self._format_worksheet(sheet)

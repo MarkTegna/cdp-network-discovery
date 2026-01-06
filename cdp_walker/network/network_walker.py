@@ -68,6 +68,7 @@ class DeviceInventory:
     last_reload_reason: str = ""
     system_restart_time: str = ""
     software_version: str = ""
+    vtp_version: str = ""
     collection_timestamp: datetime = None
     depth: int = 0
     status: str = "success"
@@ -1238,6 +1239,45 @@ class NetworkWalker:
             except Exception as e:
                 self.logger.debug(f"Failed to get uptime for {hostname}: {str(e)}")
             
+            # Try to get VTP version information (non-critical)
+            try:
+                vtp_output = None
+                
+                # First try: show vtp status
+                try:
+                    vtp_output = connection.send_command(
+                        "show vtp status", 
+                        read_timeout=15,
+                        cmd_verify=True
+                    )
+                except:
+                    pass
+                
+                # Second try: show vtp version (alternative command)
+                if not vtp_output or not vtp_output.strip():
+                    try:
+                        vtp_output = connection.send_command(
+                            "show vtp version", 
+                            read_timeout=15,
+                            cmd_verify=True
+                        )
+                    except:
+                        pass
+                
+                if vtp_output and vtp_output.strip():
+                    # Parse VTP version from output
+                    vtp_version = self._parse_vtp_version(vtp_output)
+                    if vtp_version:
+                        inventory.vtp_version = vtp_version
+                        self.logger.debug(f"Successfully collected VTP version for {hostname}: {vtp_version}")
+                    else:
+                        self.logger.debug(f"Could not parse VTP version from output for {hostname}")
+                else:
+                    self.logger.debug(f"No VTP output received for {hostname}")
+                    
+            except Exception as e:
+                self.logger.debug(f"Failed to get VTP version for {hostname}: {str(e)}")
+            
             self.logger.debug(f"Device inventory collection completed for {hostname} ({device_ip})")
             return inventory
             
@@ -1391,6 +1431,51 @@ class NetworkWalker:
         except Exception as e:
             self.logger.debug(f"Error parsing version info: {str(e)}")
             return inventory
+    
+    def _parse_vtp_version(self, vtp_output: str) -> str:
+        """
+        Parse VTP version from show vtp status or show vtp version output.
+        
+        Args:
+            vtp_output: Output from show vtp status or show vtp version command
+            
+        Returns:
+            VTP version string if found, empty string otherwise
+        """
+        try:
+            # First check if VTP is disabled or in special modes (higher priority)
+            if re.search(r'VTP\s+Operating\s+Mode\s*:\s*Transparent', vtp_output, re.IGNORECASE):
+                return "Transparent"
+            elif re.search(r'VTP\s+Operating\s+Mode\s*:\s*Off', vtp_output, re.IGNORECASE):
+                return "Off"
+            elif re.search(r'VTP\s+is\s+disabled', vtp_output, re.IGNORECASE):
+                return "Disabled"
+            elif re.search(r'VTP\s+not\s+enabled', vtp_output, re.IGNORECASE):
+                return "Not Enabled"
+            
+            # Then look for version numbers (only if not in special modes)
+            vtp_patterns = [
+                r'VTP Version\s*:\s*(\d+)',
+                r'VTP version\s*:\s*(\d+)',
+                r'VTP Version\s+(\d+)',
+                r'Version\s*:\s*(\d+)',
+                r'VTP\s+version\s+running\s*:\s*(\d+)',
+                r'VTP\s+Version\s+Number\s*:\s*(\d+)'
+            ]
+            
+            for pattern in vtp_patterns:
+                match = re.search(pattern, vtp_output, re.IGNORECASE)
+                if match:
+                    vtp_version = match.group(1)
+                    self.logger.debug(f"Found VTP version: {vtp_version}")
+                    return vtp_version
+            
+            self.logger.debug("No VTP version found in output")
+            return ""
+            
+        except Exception as e:
+            self.logger.debug(f"Error parsing VTP version: {str(e)}")
+            return ""
     
     def _create_failed_link(self, device: DeviceInfo, error_type: str) -> None:
         """
