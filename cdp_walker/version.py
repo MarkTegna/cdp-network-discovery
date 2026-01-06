@@ -14,7 +14,7 @@ from pathlib import Path
 
 
 # Version information following semantic versioning (MAJOR.MINOR.PATCH)
-__version__ = "2.1.1"
+__version__ = "2.2.1"
 __author__ = "Mark Oldham"
 __compile_date__ = "2026-01-02"
 __build_number__ = 2
