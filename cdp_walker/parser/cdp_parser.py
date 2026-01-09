@@ -302,7 +302,27 @@ class CDPParser:
                 device_id = match.group(1).strip()
                 # Clean up common suffixes and formatting
                 device_id = re.sub(r'\(.*?\)', '', device_id).strip()
-                return device_id
+                
+        # Enhanced hostname logging for truncation debugging
+        if device_id:
+            self.logger.info(f"CDP Parser - Extracted device ID: '{device_id}' (length: {len(device_id)})")
+            
+            # Check for potential truncation indicators
+            if len(device_id) == 16:
+                self.logger.warning(f"CDP Parser - Device ID is exactly 16 characters: '{device_id}' - POTENTIAL TRUNCATION")
+            elif len(device_id) == 17:
+                self.logger.warning(f"CDP Parser - Device ID is exactly 17 characters: '{device_id}' - CHECK FOR TRUNCATION")
+            elif device_id.endswith('-C'):
+                self.logger.warning(f"CDP Parser - Device ID ends with '-C': '{device_id}' - POSSIBLE TRUNCATION INDICATOR")
+            elif not device_id[-1].isalnum():
+                self.logger.warning(f"CDP Parser - Device ID ends with non-alphanumeric '{device_id[-1]}': '{device_id}' - POSSIBLE TRUNCATION")
+            
+            # Log the original block for debugging
+            self.logger.debug(f"CDP Parser - Original block for device '{device_id}': {repr(block[:200])}...")
+        else:
+            self.logger.warning("CDP Parser - Failed to extract device ID from block")
+            self.logger.debug(f"CDP Parser - Failed block content: {repr(block[:200])}...")
+        return device_id
         return None
 
     def _extract_ip_address(self, block: str) -> Optional[str]:

@@ -1,5 +1,75 @@
 # CDP Network Discovery Tool - Changelog
 
+## Version 2.4.3 (2026-01-09)
+
+### 🔧 Critical Fix: Excel Conditional Formatting Issue
+- **Fixed Excel Error**: Resolved critical issue where Excel files generated with DNS verification would show repair dialog
+  - **Root Cause**: Duplicate method definitions and incorrect conditional formatting range calculations
+  - **Problem**: Excel was removing conditional formatting from `/xl/worksheets/sheet2.xml` part
+  - **Impact**: Users saw "Excel was able to open the file by repairing or removing the unreadable content" error
+  - **Solution**: Removed duplicate method definitions and improved conditional formatting logic
+
+### 🎯 Technical Improvements
+- **Conditional Formatting**: Enhanced DNS verification conditional formatting implementation
+  - **Range Calculations**: Fixed incorrect range calculations that caused Excel compatibility issues
+  - **Method Deduplication**: Removed duplicate `_apply_dns_verification_formatting` method definitions
+  - **Error Handling**: Improved error handling for conditional formatting failures
+  - **Compatibility**: Ensured Excel files open without repair dialogs
+
+### ✅ Quality Assurance
+- **Excel Compatibility**: Verified Excel files open correctly without repair prompts
+- **DNS Formatting**: Confirmed DNS status columns display proper conditional formatting
+- **Backward Compatibility**: All existing functionality remains unchanged
+- **Testing**: Added automated test to verify Excel export functionality
+
+### 📦 Distribution Updates
+- **Version**: Updated to 2.4.3 (PATCH version increment for bug fix)
+- **Distribution Package**: `cdp_network_discovery_v2.4.3.zip` (18.4 MB)
+- **Sample Configuration**: Updated with complete DNS verification settings
+- **Immediate Impact**: Users can now open Excel files without repair dialogs
+
+## Version 2.4.1 (2026-01-09)
+
+### 🚀 Major Feature: DNS Verification System
+- **DNS Verification**: Complete DNS verification system for network topology validation
+  - **Forward DNS Lookups**: Verify device hostnames resolve to correct IP addresses
+  - **Reverse DNS Lookups**: Validate IP addresses resolve back to expected hostnames
+  - **Pass/Fail Status**: Clear DNS verification status in Excel reports with conditional formatting
+  - **RFC-1918 Intelligence**: Automatically prefer DNS-resolved private addresses over public CDP addresses
+  - **Performance Monitoring**: DNS response time tracking and comprehensive metrics collection
+
+### 📊 Enhanced Excel Reports
+- **DNS Verification Columns**: Added Forward DNS and Reverse DNS status columns to Device Inventory sheet
+  - **Conditional Formatting**: Green for PASS, Red for FAIL, automatic visual indicators
+  - **Detailed Information**: Original CDP IP, Connection IP, and Address Resolution reason columns
+  - **DNS Verification Sheet**: Dedicated worksheet with comprehensive DNS analysis and summary statistics
+  - **Timing Data**: DNS response times and performance metrics included in reports
+
+### ⚙️ Configuration & CLI Enhancements
+- **DNS Configuration Section**: New `[dns_verification]` section in configuration files
+  - **Flexible Settings**: Timeout, retry count, caching, concurrent lookups all configurable
+  - **Performance Tuning**: DNS cache TTL and performance logging options
+  - **CLI Parameters**: `--enable-dns-verification` and `--dns-timeout` command-line options
+  - **Backward Compatible**: DNS verification disabled by default, existing functionality unchanged
+
+### 🔧 Technical Implementation
+- **DNS Verifier Component**: Thread-safe DNS lookup engine with caching and retry logic
+- **Address Resolver Component**: Intelligent IP address selection based on RFC-1918 analysis
+- **Network Walker Integration**: Concurrent DNS verification during device discovery
+- **Comprehensive Error Handling**: Graceful degradation for DNS failures with detailed error reporting
+
+### ✅ Quality Assurance
+- **Integration Tests**: Complete test suite covering DNS workflows with mocked DNS servers
+- **Backward Compatibility**: Verified existing functionality remains unchanged when DNS disabled
+- **Performance Impact**: Minimal performance impact when DNS verification is disabled
+- **Error Resilience**: Robust error handling ensures discovery continues even with DNS failures
+
+### 📦 Distribution Updates
+- **Version**: Updated to 2.4.1 (MINOR version increment for new feature)
+- **Distribution Package**: `cdp_network_discovery_v2.4.1.zip` (18.4 MB)
+- **Sample Configuration**: Updated with complete DNS verification settings and documentation
+- **CLI Help**: Enhanced help text includes DNS verification options
+
 ## Version 1.2.38 (2026-01-03)
 
 ### 📦 Distribution Update

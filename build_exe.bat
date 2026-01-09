@@ -106,19 +106,9 @@ copy "README.md" "dist\" >nul 2>&1
 copy "requirements.txt" "dist\" >nul 2>&1
 copy "cdp_walker.ini" "dist\" >nul 2>&1
 
-REM Create a sample configuration file in dist
-echo Creating sample configuration in dist directory...
-echo [connection] > "dist\cdp_walker_sample.ini"
-echo max_depth = 1 >> "dist\cdp_walker_sample.ini"
-echo concurrency = 10 >> "dist\cdp_walker_sample.ini"
-echo dns_lookup = False >> "dist\cdp_walker_sample.ini"
-echo strict_hostkey_check = False >> "dist\cdp_walker_sample.ini"
-echo. >> "dist\cdp_walker_sample.ini"
-echo [output] >> "dist\cdp_walker_sample.ini"
-echo output_dir = ./reports >> "dist\cdp_walker_sample.ini"
-echo generate_visio = True >> "dist\cdp_walker_sample.ini"
-echo. >> "dist\cdp_walker_sample.ini"
-echo [discovery] >> "dist\cdp_walker_sample.ini"
+REM Create a comprehensive configuration file in dist
+echo Creating comprehensive configuration file in dist directory...
+python create_config.py
 
 REM Display build completion information
 echo.

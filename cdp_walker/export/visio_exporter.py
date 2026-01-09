@@ -707,6 +707,19 @@ class VisioExporter:
             # Get device type configuration
             config = self._get_device_shape_config(device_type)
             
+            # Calculate appropriate width based on text length
+            device_name = shape.Text
+            text_width = self._calculate_text_width(device_name)
+            min_width = config["width"]
+            actual_width = max(min_width, text_width)
+            
+            # Resize shape to accommodate long device names
+            try:
+                shape.Cells("Width").Formula = f'{actual_width}in'
+                shape.Cells("Height").Formula = f'{config["height"]}in'
+            except:
+                pass
+            
             # Set fill color
             try:
                 shape.Cells("FillForegnd").Formula = f'RGB({self._hex_to_rgb(config["fill_color"])})'
@@ -720,17 +733,66 @@ class VisioExporter:
             except:
                 pass
             
-            # Set text formatting
+            # Set text formatting with appropriate font size for long names
             try:
-                shape.Cells("Char.Size").Formula = "10pt"
+                font_size = self._calculate_font_size(device_name, actual_width)
+                shape.Cells("Char.Size").Formula = f"{font_size}pt"
                 shape.Cells("Char.Style").Formula = "1"  # Bold
+                
+                # Enable text wrapping for very long names
+                if len(device_name) > 20:
+                    shape.Cells("TxtAngle").Formula = "0"  # Horizontal text
+                    shape.Cells("VerticalAlign").Formula = "1"  # Middle alignment
             except:
                 pass
             
-            self.logger.debug(f"Applied {device_type.value} styling to shape")
+            self.logger.debug(f"Applied {device_type.value} styling to shape with width {actual_width:.2f}in for text '{device_name}'")
             
         except Exception as e:
             self.logger.warning(f"Failed to apply styling to {device_type.value} shape: {e}")
+
+    def _calculate_text_width(self, text: str) -> float:
+        """Calculate appropriate width for text in inches.
+        
+        Args:
+            text: Text to measure
+            
+        Returns:
+            Width in inches needed for the text
+        """
+        # Approximate character width in inches (based on 10pt font)
+        char_width = 0.08  # inches per character
+        padding = 0.3  # inches padding on each side
+        
+        # Calculate width with minimum and maximum bounds
+        calculated_width = len(text) * char_width + padding
+        
+        # Ensure reasonable bounds
+        min_width = 0.8  # Minimum shape width
+        max_width = 6.0  # Maximum shape width to prevent excessive sizes
+        
+        return max(min_width, min(calculated_width, max_width))
+
+    def _calculate_font_size(self, text: str, shape_width: float) -> int:
+        """Calculate appropriate font size based on text length and shape width.
+        
+        Args:
+            text: Text to display
+            shape_width: Width of the shape in inches
+            
+        Returns:
+            Font size in points
+        """
+        # Start with default font size
+        base_font_size = 10
+        
+        # Reduce font size for very long text
+        if len(text) > 40:
+            return 8
+        elif len(text) > 25:
+            return 9
+        else:
+            return base_font_size
 
     def _get_device_shape_config(self, device_type: DeviceType) -> Dict:
         """Get shape configuration for different device types.

@@ -113,6 +113,21 @@ class CLIParser:
             help='Enable DNS lookup for device names to IP addresses'
         )
         
+        # DNS verification arguments
+        parser.add_argument(
+            '--enable-dns-verification',
+            action='store_true',
+            default=config.get('enabled', False),
+            help='Enable DNS verification for discovered devices (forward and reverse lookups)'
+        )
+        
+        parser.add_argument(
+            '--dns-timeout',
+            type=float,
+            default=config.get('timeout_seconds', 5.0),
+            help='DNS query timeout in seconds (default: %(default)s)'
+        )
+        
         parser.add_argument(
             '--strict-hostkey-check',
             action='store_true',
@@ -232,6 +247,11 @@ class CLIParser:
         if args.seed_platform and args.seed_platform not in ['ios', 'iosxe', 'nxos']:
             errors.append("--seed-platform must be one of: ios, iosxe, nxos")
         
+        # Validate DNS timeout if provided
+        if hasattr(args, 'dns_timeout') and args.dns_timeout:
+            if args.dns_timeout < 1.0 or args.dns_timeout > 30.0:
+                errors.append("--dns-timeout must be between 1.0 and 30.0 seconds")
+        
         # Report validation errors
         if errors:
             print("Validation errors:", file=sys.stderr)
@@ -282,6 +302,12 @@ class CLIParser:
         config_updates['dns_lookup'] = args.dns_lookup
         config_updates['strict_hostkey_check'] = args.strict_hostkey_check
         config_updates['generate_visio'] = args.generate_visio
+        
+        # Handle DNS verification settings
+        if hasattr(args, 'enable_dns_verification'):
+            config_updates['enabled'] = args.enable_dns_verification
+        if hasattr(args, 'dns_timeout'):
+            config_updates['timeout_seconds'] = args.dns_timeout
         
         if args.out_path:
             config_updates['out_path'] = args.out_path

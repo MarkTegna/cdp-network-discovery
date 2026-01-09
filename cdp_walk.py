@@ -93,10 +93,15 @@ def main():
         ssh_params = auth_manager.setup_ssh_params(args)
         logger.info("SSH parameters configured successfully")
         
+        # Preserve original seed device for filename generation
+        original_seed_device = args.seed_host
+        
         # Resolve seed host if DNS lookup is enabled (requirement 7.8)
         seed_host = args.seed_host
         if args.dns_lookup:
             seed_host = resolve_hostname(seed_host, logger)
+            logger.info(f"Original seed device (for filename): {original_seed_device}")
+            logger.info(f"Resolved seed host (for discovery): {seed_host}")
         
         # Initialize network walker
         exclude_hostnames = config_manager.get_option('exclude_hostnames', '')
@@ -104,11 +109,23 @@ def main():
         exclude_platforms = config_manager.get_option('exclude_platforms', '')
         exclude_capabilities = config_manager.get_option('exclude_capabilities', '')
         
+        # Construct DNS configuration from CLI arguments and config
+        dns_config = {
+            'enabled': getattr(args, 'enable_dns_verification', False),
+            'timeout_seconds': getattr(args, 'dns_timeout', 5.0),
+            'retry_count': config_manager.get_option('dns_retry_count', 2),
+            'cache_enabled': config_manager.get_option('dns_cache_enabled', True),
+            'cache_ttl_seconds': config_manager.get_option('dns_cache_ttl_seconds', 300),
+            'concurrent_lookups': config_manager.get_option('dns_concurrent_lookups', 5),
+            'performance_logging': config_manager.get_option('dns_performance_logging', False)
+        }
+        
         network_walker = NetworkWalker(
             max_depth=args.max_depth,
             concurrency=args.concurrency,
             auth_params=ssh_params,
             dns_lookup=args.dns_lookup,
+            dns_config=dns_config,
             exclude_hostnames=exclude_hostnames,
             exclude_ip_ranges=exclude_ip_ranges,
             exclude_platforms=exclude_platforms,
@@ -193,7 +210,7 @@ def main():
                 logger.info(f"Including {len(network_walker.device_inventory)} device inventory records...")
             
             with PerformanceContext("excel_export_full", {"links_count": len(discovered_links)}):
-                excel_file = excel_exporter.export_topology(discovered_links, seed_host, network_walker.device_inventory)
+                excel_file = excel_exporter.export_topology(discovered_links, original_seed_device, network_walker.device_inventory)
             
             logger.info("=" * 40)
             logger.info("PHASE 2: Excel Export Complete")
@@ -241,7 +258,7 @@ def main():
                 if network_walker.device_inventory:
                     logger.info(f"Including {len(network_walker.device_inventory)} device inventory records...")
                 
-                visio_file = visio_exporter.export_topology(discovered_links, seed_host, network_walker.device_inventory)
+                visio_file = visio_exporter.export_topology(discovered_links, original_seed_device, network_walker.device_inventory)
                 
                 logger.info("=" * 40)
                 logger.info("PHASE 3: Microsoft Visio Diagram Export Complete")

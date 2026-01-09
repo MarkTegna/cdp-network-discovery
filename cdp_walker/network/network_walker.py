@@ -25,6 +25,8 @@ from ..utils.performance_profiler import profile_performance, profile_memory_usa
 from ..network.ssh_manager import SSHManager
 from ..network.connection_pool import get_connection_pool
 from ..parser.cdp_parser import CDPParser, CDPNeighbor
+from ..dns.dns_verifier import DNSVerifier
+from ..dns.address_resolver import AddressResolver
 
 
 @dataclass
@@ -74,6 +76,23 @@ class DeviceInventory:
     collection_timestamp: datetime = None
     depth: int = 0
     status: str = "success"
+    # DNS verification fields
+    dns_forward_status: str = "DISABLED"
+    dns_reverse_status: str = "DISABLED"
+    dns_forward_error: str = ""
+    dns_reverse_error: str = ""
+    dns_forward_resolved_ips: List[str] = None
+    dns_forward_response_time_ms: float = 0.0
+    dns_reverse_resolved_hostname: str = ""
+    dns_reverse_response_time_ms: float = 0.0
+    original_cdp_ip: str = ""
+    resolved_connection_ip: str = ""
+    address_resolution_reason: str = ""
+    
+    def __post_init__(self):
+        """Initialize mutable default values."""
+        if self.dns_forward_resolved_ips is None:
+            self.dns_forward_resolved_ips = []
 
 
 class NetworkWalker:
@@ -86,7 +105,8 @@ class NetworkWalker:
     
     def __init__(self, max_depth: int, concurrency: int, auth_params: dict, dns_lookup: bool = False, 
                  exclude_hostnames: str = "", exclude_ip_ranges: str = "", 
-                 exclude_platforms: str = "", exclude_capabilities: str = ""):
+                 exclude_platforms: str = "", exclude_capabilities: str = "",
+                 dns_config: dict = None):
         """
         Initialize the NetworkWalker.
         
@@ -99,6 +119,7 @@ class NetworkWalker:
             exclude_ip_ranges: Comma-separated IP ranges to exclude (CIDR notation)
             exclude_platforms: Comma-separated platform patterns to exclude from SSH discovery
             exclude_capabilities: Comma-separated capability patterns to exclude from SSH discovery
+            dns_config: DNS verification configuration dictionary
         """
         self.max_depth = max_depth
         self.concurrency = concurrency
@@ -109,6 +130,11 @@ class NetworkWalker:
         self.connection_pool = get_connection_pool()
         self.cdp_parser = CDPParser()
         self.logger = logging.getLogger(f"{__name__}.{self.__class__.__name__}")
+        
+        # Initialize DNS components
+        self.dns_config = dns_config or {'enabled': False}
+        self.dns_verifier = DNSVerifier(self.dns_config) if self.dns_config.get('enabled', False) else None
+        self.address_resolver = AddressResolver(self.dns_verifier, self.dns_config) if self.dns_config.get('enabled', False) else None
         
         # Initialize exclusion checker
         from ..utils.exclusion_checker import ExclusionChecker
@@ -333,6 +359,7 @@ class NetworkWalker:
         - Fallback CDP command attempts
         - Detailed error classification and logging
         - Continuation of processing despite individual failures
+        - Address resolution using DNS when enabled
         
         Args:
             device: DeviceInfo object for the device to process
@@ -341,13 +368,33 @@ class NetworkWalker:
             List of CDPNeighbor objects if successful, None if failed
         """
         device_ip = device.ip_address
+        original_ip = device_ip
         
         # Skip if already visited (thread safety)
         if device_ip in self.visited_devices:
             self.logger.debug(f"Device {device_ip} already visited, skipping")
             return None
+        
+        # Use Address Resolver to determine connection IP if DNS verification is enabled
+        connection_ip = device_ip
+        address_resolution_result = None
+        
+        if self.address_resolver:
+            try:
+                address_resolution_result = self.address_resolver.resolve_connection_address(
+                    device.hostname, device_ip
+                )
+                connection_ip = address_resolution_result.connection_ip
+                
+                if connection_ip != device_ip:
+                    self.logger.info(f"Address resolution: Using {connection_ip} instead of {device_ip} for {device.hostname}")
+                
+            except Exception as e:
+                self.logger.warning(f"Address resolution failed for {device.hostname} ({device_ip}): {e}")
+                # Continue with original IP on address resolution failure
+                connection_ip = device_ip
             
-        self.logger.info(f"Connecting to device {device_ip} at depth {device.depth}")
+        self.logger.info(f"Connecting to device {connection_ip} (original: {device_ip}) at depth {device.depth}")
         
         connection = None
         connection_id = None
@@ -355,19 +402,34 @@ class NetworkWalker:
             # Mark as visited immediately to prevent duplicate processing
             self.visited_devices.add(device_ip)
             
-            # Establish SSH connection with retry logic
-            connection_id, connection, connection_type = self._connect_with_retry(device_ip, device.platform)
+            # Establish SSH connection with retry logic using resolved IP
+            connection_id, connection, connection_type = self._connect_with_retry(connection_ip, device.platform)
             
             if not connection:
                 error_msg = "connection_failed"
-                self.logger.warning(f"Failed to establish connection to {device_ip}")
+                self.logger.warning(f"Failed to establish connection to {connection_ip} (original: {device_ip})")
                 self.failed_devices[device_ip] = error_msg
                 self._create_failed_link(device, error_msg)
-                return None
+                
+                # Try fallback to original IP if address resolution was used
+                if connection_ip != device_ip and self.address_resolver:
+                    self.logger.info(f"Attempting fallback connection to original IP {device_ip}")
+                    try:
+                        connection_id, connection, connection_type = self._connect_with_retry(device_ip, device.platform)
+                        if connection:
+                            self.logger.info(f"Fallback connection successful to {device_ip}")
+                            connection_ip = device_ip  # Update connection_ip for logging
+                        else:
+                            return None
+                    except Exception as e:
+                        self.logger.warning(f"Fallback connection also failed for {device_ip}: {e}")
+                        return None
+                else:
+                    return None
             
             try:
                 # Get device hostname from prompt or show hostname
-                actual_hostname = self._get_device_hostname(connection, device_ip)
+                actual_hostname = self._get_device_hostname(connection, connection_ip)
                 
                 # Update seed device hostname if this is the seed device (Requirement 12.2)
                 if device.depth == 0 and device_ip == self.seed_device_ip:
@@ -377,7 +439,10 @@ class NetworkWalker:
                 # Collect device inventory FIRST (before CDP collection)
                 # This ensures we get device inventory even if CDP collection fails
                 try:
-                    device_inventory = self._collect_device_inventory(connection, actual_hostname, device_ip, device.depth, connection_type)
+                    device_inventory = self._collect_device_inventory(
+                        connection, actual_hostname, device_ip, device.depth, connection_type,
+                        original_ip, connection_ip, address_resolution_result
+                    )
                     if device_inventory:
                         self.device_inventory.append(device_inventory)
                         self.logger.debug(f"Device inventory collected for {actual_hostname}")
@@ -387,11 +452,11 @@ class NetworkWalker:
                     self.logger.debug(f"Device inventory collection error for {actual_hostname}: {str(e)}")
                 
                 # Execute CDP neighbors detail command (most critical for network discovery)
-                neighbors = self._collect_cdp_neighbors(connection, actual_hostname, device_ip)
+                neighbors = self._collect_cdp_neighbors(connection, actual_hostname, connection_ip)
                 
                 if neighbors is None:
                     error_msg = "cdp_collection_failed"
-                    self.logger.warning(f"Failed to collect CDP neighbors from {device_ip}")
+                    self.logger.warning(f"Failed to collect CDP neighbors from {connection_ip}")
                     self.failed_devices[device_ip] = error_msg
                     self._create_failed_link(device, error_msg)
                     return None
@@ -423,23 +488,23 @@ class NetworkWalker:
                         
                     except Exception as e:
                         self.logger.warning(f"Failed to create link for neighbor {neighbor.device_id} "
-                                          f"from {device_ip}: {str(e)}")
+                                          f"from {connection_ip}: {str(e)}")
                         continue
                 
-                self.logger.info(f"Successfully processed {device_ip}: {created_links} links created "
+                self.logger.info(f"Successfully processed {connection_ip}: {created_links} links created "
                                f"from {len(neighbors)} neighbors")
                 return neighbors
                 
             except Exception as e:
                 error_type = self._classify_error(e)
-                self.logger.warning(f"Error during CDP collection from {device_ip}: {error_type} - {str(e)}")
+                self.logger.warning(f"Error during CDP collection from {connection_ip}: {error_type} - {str(e)}")
                 self.failed_devices[device_ip] = error_type
                 self._create_failed_link(device, error_type)
                 return None
                 
         except Exception as e:
             error_type = self._classify_error(e)
-            self.logger.error(f"Unexpected error processing device {device_ip}: {error_type} - {str(e)}")
+            self.logger.error(f"Unexpected error processing device {connection_ip}: {error_type} - {str(e)}")
             self.failed_devices[device_ip] = error_type
             self._create_failed_link(device, error_type)
             return None
@@ -451,13 +516,13 @@ class NetworkWalker:
                     if connection_id:
                         # Return pooled connection to pool
                         self.connection_pool.return_connection(connection_id)
-                        self.logger.debug(f"Returned pooled connection for {device_ip}")
+                        self.logger.debug(f"Returned pooled connection for {connection_ip}")
                     else:
                         # Direct connection - disconnect normally
                         self.ssh_manager.disconnect(connection)
-                        self.logger.debug(f"Disconnected from {device_ip}")
+                        self.logger.debug(f"Disconnected from {connection_ip}")
                 except Exception as e:
-                    self.logger.warning(f"Error disconnecting from {device_ip}: {str(e)}")
+                    self.logger.warning(f"Error disconnecting from {connection_ip}: {str(e)}")
     
     def _connect_with_retry(self, device_ip: str, platform: str, max_retries: int = 2) -> tuple:
         """
@@ -1020,25 +1085,9 @@ class NetworkWalker:
             except Exception as e:
                 self.logger.debug(f"Strategy 1 failed: {e}")
             
-            # Strategy 2: Extract from current SSH prompt (base_prompt)
+            # Strategy 2: Use netmiko's find_prompt() method for fresh prompt (PRIORITY - most reliable)
             try:
-                self.logger.debug(f"Strategy 2: Extracting from SSH base_prompt for {fallback_ip}")
-                prompt = getattr(connection, 'base_prompt', '')
-                self.logger.debug(f"SSH base_prompt: {repr(prompt)}")
-                
-                if prompt:
-                    hostname = self._extract_hostname_from_prompt(prompt)
-                    if hostname and self._validate_hostname(hostname, fallback_ip):
-                        self.logger.info(f"Successfully extracted hostname from SSH prompt: {hostname}")
-                        return hostname
-                    elif hostname:
-                        hostname_candidates.append(('SSH prompt', hostname))
-            except Exception as e:
-                self.logger.debug(f"Strategy 2 failed: {e}")
-            
-            # Strategy 3: Use netmiko's find_prompt() method for fresh prompt
-            try:
-                self.logger.debug(f"Strategy 3: Using netmiko find_prompt() for {fallback_ip}")
+                self.logger.debug(f"Strategy 2: Using netmiko find_prompt() for {fallback_ip}")
                 fresh_prompt = connection.find_prompt()
                 self.logger.debug(f"Fresh prompt from find_prompt(): {repr(fresh_prompt)}")
                 
@@ -1049,6 +1098,26 @@ class NetworkWalker:
                         return hostname
                     elif hostname:
                         hostname_candidates.append(('fresh prompt', hostname))
+            except Exception as e:
+                self.logger.debug(f"Strategy 2 failed: {e}")
+            
+            # Strategy 3: Extract from current SSH prompt (base_prompt) - FALLBACK due to 16-char truncation
+            try:
+                self.logger.debug(f"Strategy 3: Extracting from SSH base_prompt for {fallback_ip}")
+                prompt = getattr(connection, 'base_prompt', '')
+                self.logger.debug(f"SSH base_prompt: {repr(prompt)}")
+                
+                if prompt:
+                    hostname = self._extract_hostname_from_prompt(prompt)
+                    # Log warning if base_prompt appears truncated
+                    if hostname and len(hostname) == 16:
+                        self.logger.warning(f"SSH base_prompt appears truncated at 16 characters: '{hostname}' - using as fallback only")
+                    
+                    if hostname and self._validate_hostname(hostname, fallback_ip):
+                        self.logger.info(f"Successfully extracted hostname from SSH prompt: {hostname}")
+                        return hostname
+                    elif hostname:
+                        hostname_candidates.append(('SSH prompt', hostname))
             except Exception as e:
                 self.logger.debug(f"Strategy 3 failed: {e}")
             
@@ -1166,7 +1235,9 @@ class NetworkWalker:
         return True
     
     @profile_performance(operation="device_inventory_collection", include_context=True)
-    def _collect_device_inventory(self, connection, hostname: str, device_ip: str, depth: int, connection_type: str = 'ssh') -> Optional[DeviceInventory]:
+    def _collect_device_inventory(self, connection, hostname: str, device_ip: str, depth: int, 
+                                connection_type: str = 'ssh', original_ip: str = None, 
+                                connection_ip: str = None, address_resolution_result = None) -> Optional[DeviceInventory]:
         """
         Collect comprehensive device inventory information.
         
@@ -1179,6 +1250,9 @@ class NetworkWalker:
             device_ip: Device IP address
             depth: Discovery depth
             connection_type: Type of connection ('ssh' or 'telnet')
+            original_ip: Original CDP-reported IP address
+            connection_ip: IP address used for connection
+            address_resolution_result: Result from address resolution
             
         Returns:
             DeviceInventory object with collected information, or basic inventory if collection fails
@@ -1196,8 +1270,44 @@ class NetworkWalker:
                 platform="",
                 collection_timestamp=collection_time,
                 depth=depth,
-                status=inventory_status
+                status=inventory_status,
+                # Initialize DNS and address resolution fields
+                original_cdp_ip=original_ip or device_ip,
+                resolved_connection_ip=connection_ip or device_ip,
+                address_resolution_reason=address_resolution_result.resolution_reason if address_resolution_result else "No address resolution performed"
             )
+            
+            # Perform DNS verification if enabled
+            if self.dns_verifier:
+                try:
+                    # Use connection_ip for DNS verification (the IP we actually connected to)
+                    dns_result = self.dns_verifier.verify_device_dns(hostname, connection_ip or device_ip)
+                    
+                    # Update DNS verification fields
+                    inventory.dns_forward_status = dns_result.forward_lookup['status']
+                    inventory.dns_reverse_status = dns_result.reverse_lookup['status']
+                    inventory.dns_forward_error = dns_result.forward_lookup.get('error_message', '')
+                    inventory.dns_reverse_error = dns_result.reverse_lookup.get('error_message', '')
+                    
+                    # Update detailed DNS results
+                    inventory.dns_forward_resolved_ips = dns_result.forward_lookup.get('resolved_ips', [])
+                    inventory.dns_forward_response_time_ms = dns_result.forward_lookup.get('response_time_ms', 0.0)
+                    inventory.dns_reverse_resolved_hostname = dns_result.reverse_lookup.get('resolved_hostname', '')
+                    inventory.dns_reverse_response_time_ms = dns_result.reverse_lookup.get('response_time_ms', 0.0)
+                    
+                    self.logger.debug(f"DNS verification completed for {hostname} using connection IP {connection_ip or device_ip}: "
+                                    f"Forward={inventory.dns_forward_status}, Reverse={inventory.dns_reverse_status}")
+                    
+                except Exception as e:
+                    self.logger.warning(f"DNS verification failed for {hostname}: {e}")
+                    inventory.dns_forward_status = "FAIL"
+                    inventory.dns_reverse_status = "FAIL"
+                    inventory.dns_forward_error = f"DNS verification error: {str(e)}"
+                    inventory.dns_reverse_error = f"DNS verification error: {str(e)}"
+                    inventory.dns_forward_resolved_ips = []
+                    inventory.dns_forward_response_time_ms = 0.0
+                    inventory.dns_reverse_resolved_hostname = ""
+                    inventory.dns_reverse_response_time_ms = 0.0
             
             # Try to get show version output for comprehensive device info
             try:
@@ -1322,7 +1432,10 @@ class NetworkWalker:
                 platform="unknown",
                 collection_timestamp=datetime.now(),
                 depth=depth,
-                status=fallback_status
+                status=fallback_status,
+                original_cdp_ip=original_ip or device_ip,
+                resolved_connection_ip=connection_ip or device_ip,
+                address_resolution_reason=address_resolution_result.resolution_reason if address_resolution_result else "No address resolution performed"
             )
     
     def _parse_version_info(self, inventory: DeviceInventory, version_output: str) -> DeviceInventory:

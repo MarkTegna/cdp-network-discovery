@@ -9,6 +9,9 @@
 ## Programming Language
 - Software should be written in Python
 
+## Databasse
+- If a database is needed for this project, prefer Postgres
+
 ## Docker Standards
 - All Docker containers must use Ubuntu 24.04 base images
 - Use `ubuntu:24.04` as the base image for all Dockerfiles

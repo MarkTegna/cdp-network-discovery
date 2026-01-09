@@ -30,6 +30,7 @@ from .property_tests import (
     NetworkWalkerPropertyTests,
     ExclusionCheckerPropertyTests,
     ConfigurationPropertyTests,
+    DNSVerifierPropertyTests,
     StateMachineTests
 )
 from .performance_tests import (
@@ -170,6 +171,7 @@ class CIRunner:
                     NetworkWalkerPropertyTests,
                     ExclusionCheckerPropertyTests,
                     ConfigurationPropertyTests,
+                    DNSVerifierPropertyTests,
                     StateMachineTests
                 ],
                 tags=["property", "medium"]

@@ -66,13 +66,12 @@ def create_distribution_zip():
         "cdp_walk.exe",           # Main executable
         "README.md",              # Documentation
         "requirements.txt",       # Python dependencies (for reference)
-        "cdp_walker_sample.ini",  # Sample configuration file
+        "cdp_walker.ini",         # Configuration file with all options
     ]
     
     # Optional files to include if they exist
     optional_files = [
-        "cdp_walker.ini",         # Default configuration (if exists)
-        "test_config.ini",        # Test configuration (if exists)
+        # No optional files - using single comprehensive config
     ]
     
     try:
@@ -110,13 +109,13 @@ Contents:
 - cdp_walk.exe: Main executable
 - README.md: Complete documentation and usage guide
 - requirements.txt: Python dependencies (for reference)
-- cdp_walker_sample.ini: Sample configuration file
+- cdp_walker.ini: Configuration file with all options and defaults
 - VERSION_INFO.txt: This file
 
 Installation:
 1. Extract all files to a directory (e.g., C:\\Tools\\CDP_Walker\\)
 2. Run from command prompt: cdp_walk.exe --help
-3. Copy cdp_walker_sample.ini to cdp_walker.ini and customize as needed
+3. Customize cdp_walker.ini as needed for your environment
 
 For complete documentation, see README.md
 """

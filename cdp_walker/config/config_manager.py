@@ -44,6 +44,15 @@ class ConfigManager:
             'connection_timeout': {'type': int, 'min': 5, 'max': 300, 'default': 30},
             'command_timeout': {'type': int, 'min': 5, 'max': 300, 'default': 60}
         },
+        'dns_verification': {
+            'enabled': {'type': bool, 'default': False},
+            'timeout_seconds': {'type': float, 'min': 1.0, 'max': 30.0, 'default': 5.0},
+            'retry_count': {'type': int, 'min': 0, 'max': 5, 'default': 2},
+            'cache_enabled': {'type': bool, 'default': True},
+            'cache_ttl_seconds': {'type': int, 'min': 60, 'max': 3600, 'default': 300},
+            'concurrent_lookups': {'type': int, 'min': 1, 'max': 20, 'default': 5},
+            'performance_logging': {'type': bool, 'default': False}
+        },
         'output': {
             'out_path': {'type': str, 'default': ''},
             'output_dir': {'type': str, 'default': './reports'},
@@ -227,6 +236,28 @@ connection_timeout = 30
 
 # SSH command timeout in seconds (5-300)
 command_timeout = 60
+
+[dns_verification]
+# Enable DNS verification for discovered devices (true/false)
+enabled = false
+
+# DNS query timeout in seconds (1.0-30.0)
+timeout_seconds = 5.0
+
+# Number of retry attempts for failed DNS queries (0-5)
+retry_count = 2
+
+# Enable DNS result caching (true/false)
+cache_enabled = true
+
+# DNS cache time-to-live in seconds (60-3600)
+cache_ttl_seconds = 300
+
+# Maximum concurrent DNS lookups (1-20)
+concurrent_lookups = 5
+
+# Enable DNS performance logging (true/false)
+performance_logging = false
 
 [output]
 # Specific output file path (leave empty for auto-generated)
