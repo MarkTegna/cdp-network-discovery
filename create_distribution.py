@@ -50,9 +50,11 @@ def create_distribution_zip():
         print("Please run 'build_exe.bat' first to create the executable.")
         return False
     
-    # Create ZIP filename with version number
+    # Create ZIP filename with version number and place in releases directory
+    releases_dir = Path("releases")
+    releases_dir.mkdir(exist_ok=True)
     zip_filename = f"cdp_network_discovery_v{version}.zip"
-    zip_path = Path(zip_filename)
+    zip_path = releases_dir / zip_filename
     
     # Remove existing ZIP file if it exists
     if zip_path.exists():

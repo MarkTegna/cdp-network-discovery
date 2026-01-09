@@ -1,8 +1,0 @@
-Local_Device,Local_Interface,Remote_Device,Remote_Interface,Platform,Capabilities,Depth
-"CORE-SW01","Gi0/1","DIST-SW01","Gi0/24","cisco IOS","Switch",1
-"CORE-SW01","Gi0/2","DIST-SW02","Gi0/24","cisco IOS","Switch",1
-"DIST-SW01","Gi0/1","ACCESS-SW01","Gi0/48","cisco IOS","Switch",1
-"DIST-SW01","Gi0/2","ACCESS-SW02","Gi0/48","cisco IOS","Switch",1
-"DIST-SW02","Gi0/1","ACCESS-SW03","Gi0/48","cisco IOS","Switch",1
-"ACCESS-SW01","Gi0/1","SERVER-01","eth0","linux","Host",1
-"ACCESS-SW02","Gi0/1","SERVER-02","eth0","linux","Host",1
