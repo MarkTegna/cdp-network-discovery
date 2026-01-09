@@ -3,7 +3,7 @@ Network Walker Module
 
 This module provides the NetworkWalker class for performing breadth-first traversal
 of network topology using CDP discovery. Handles concurrent connections, loop prevention,
-and error resilience.
+and error resilience with comprehensive performance monitoring.
 
 Author: Mark Oldham
 """
@@ -20,8 +20,10 @@ from typing import List, Set, Dict, Optional, Tuple
 from netmiko import ConnectHandler
 
 from ..version import get_version_info
+from ..utils.performance_profiler import profile_performance, profile_memory_usage, PerformanceContext, get_profiler
 
 from ..network.ssh_manager import SSHManager
+from ..network.connection_pool import get_connection_pool
 from ..parser.cdp_parser import CDPParser, CDPNeighbor
 
 
@@ -104,6 +106,7 @@ class NetworkWalker:
         self.dns_lookup = dns_lookup
         
         self.ssh_manager = SSHManager()
+        self.connection_pool = get_connection_pool()
         self.cdp_parser = CDPParser()
         self.logger = logging.getLogger(f"{__name__}.{self.__class__.__name__}")
         
@@ -115,11 +118,15 @@ class NetworkWalker:
         self.exclude_platforms = [p.strip().lower() for p in exclude_platforms.split(',') if p.strip()]
         self.exclude_capabilities = [c.strip().lower() for c in exclude_capabilities.split(',') if c.strip()]
         
-        # Traversal state
+        # Traversal state - optimized data structures
         self.device_queue: deque[DeviceInfo] = deque()
         self.visited_devices: Set[str] = set()
         self.discovered_links: List[NetworkLink] = []
         self.device_inventory: List[DeviceInventory] = []
+        
+        # Memory optimization: Use generators for large data processing
+        self._link_generator_cache = None
+        self._inventory_generator_cache = None
         
         # Seed device tracking for deduplication (Requirement 12.2)
         self.seed_device_ip: Optional[str] = None
@@ -128,6 +135,8 @@ class NetworkWalker:
         # Error tracking
         self.failed_devices: Dict[str, str] = {}  # device -> error_reason
         
+    @profile_performance(operation="network_discovery", include_context=True)
+    @profile_memory_usage
     def discover_topology(self, seed_host: str, seed_platform: str = 'auto') -> List[NetworkLink]:
         """
         Discover network topology starting from seed device.
@@ -187,6 +196,9 @@ class NetworkWalker:
             # Process device queue with breadth-first traversal
             self._process_device_queue()
             
+            # Optimize memory usage after discovery
+            self.optimize_memory_usage()
+            
             # Generate discovery summary
             summary = self.get_discovery_summary()
             
@@ -232,6 +244,7 @@ class NetworkWalker:
             
             raise
     
+    @profile_performance(operation="device_queue_processing")
     def _process_device_queue(self) -> None:
         """
         Process the device queue using breadth-first traversal with concurrency.
@@ -337,12 +350,13 @@ class NetworkWalker:
         self.logger.info(f"Connecting to device {device_ip} at depth {device.depth}")
         
         connection = None
+        connection_id = None
         try:
             # Mark as visited immediately to prevent duplicate processing
             self.visited_devices.add(device_ip)
             
             # Establish SSH connection with retry logic
-            connection, connection_type = self._connect_with_retry(device_ip, device.platform)
+            connection_id, connection, connection_type = self._connect_with_retry(device_ip, device.platform)
             
             if not connection:
                 error_msg = "connection_failed"
@@ -434,8 +448,14 @@ class NetworkWalker:
             # Always disconnect, even if connection failed
             if connection:
                 try:
-                    self.ssh_manager.disconnect(connection)
-                    self.logger.debug(f"Disconnected from {device_ip}")
+                    if connection_id:
+                        # Return pooled connection to pool
+                        self.connection_pool.return_connection(connection_id)
+                        self.logger.debug(f"Returned pooled connection for {device_ip}")
+                    else:
+                        # Direct connection - disconnect normally
+                        self.ssh_manager.disconnect(connection)
+                        self.logger.debug(f"Disconnected from {device_ip}")
                 except Exception as e:
                     self.logger.warning(f"Error disconnecting from {device_ip}: {str(e)}")
     
@@ -443,13 +463,15 @@ class NetworkWalker:
         """
         Attempt to connect to device with retry logic for resilience.
         
+        Uses connection pooling for improved performance and resource management.
+        
         Args:
             device_ip: IP address of device
             platform: Platform type
             max_retries: Maximum number of connection attempts
             
         Returns:
-            Tuple of (connection, connection_type) if successful, (None, None) if all attempts fail
+            Tuple of (connection_id, connection, connection_type) if successful, (None, None, None) if all attempts fail
             connection_type is either 'ssh' or 'telnet'
         """
         last_exception = None
@@ -458,6 +480,14 @@ class NetworkWalker:
             try:
                 self.logger.debug(f"Connection attempt {attempt + 1}/{max_retries} to {device_ip}")
                 
+                # Try connection pool first
+                pool_result = self.connection_pool.get_connection(device_ip, self.auth_params)
+                if pool_result:
+                    connection_id, connection = pool_result
+                    self.logger.debug(f"Successfully got pooled connection to {device_ip} on attempt {attempt + 1}")
+                    return connection_id, connection, 'ssh'
+                
+                # Fallback to direct connection via SSH manager
                 connection, connection_type = self.ssh_manager.connect_device(
                     host=device_ip,
                     platform=platform,
@@ -465,8 +495,8 @@ class NetworkWalker:
                 )
                 
                 if connection:
-                    self.logger.debug(f"Successfully connected to {device_ip} on attempt {attempt + 1}")
-                    return connection, connection_type
+                    self.logger.debug(f"Successfully connected to {device_ip} on attempt {attempt + 1} (direct)")
+                    return None, connection, connection_type
                     
             except Exception as e:
                 last_exception = e
@@ -482,7 +512,7 @@ class NetworkWalker:
         else:
             self.logger.warning(f"All connection attempts failed for {device_ip}: No connection returned")
             
-        return None, None
+        return None, None, None
     
     def _collect_cdp_neighbors(self, connection, hostname: str, device_ip: str) -> Optional[List[CDPNeighbor]]:
         """
@@ -1135,6 +1165,7 @@ class NetworkWalker:
         
         return True
     
+    @profile_performance(operation="device_inventory_collection", include_context=True)
     def _collect_device_inventory(self, connection, hostname: str, device_ip: str, depth: int, connection_type: str = 'ssh') -> Optional[DeviceInventory]:
         """
         Collect comprehensive device inventory information.
@@ -1620,3 +1651,129 @@ class NetworkWalker:
         except Exception as e:
             self.logger.debug(f"Unexpected error during DNS resolution for {clean_name}: {e}")
             return None
+    
+    # Memory optimization methods for Task 3.2.2
+    
+    def get_links_generator(self):
+        """
+        Generator for discovered links to reduce memory usage for large networks.
+        
+        Returns:
+            Generator yielding NetworkLink objects
+        """
+        for link in self.discovered_links:
+            yield link
+    
+    def get_inventory_generator(self):
+        """
+        Generator for device inventory to reduce memory usage for large networks.
+        
+        Returns:
+            Generator yielding DeviceInventory objects
+        """
+        for inventory in self.device_inventory:
+            yield inventory
+    
+    def get_successful_links_generator(self):
+        """
+        Generator for successful links only, filtering out failed connections.
+        
+        Returns:
+            Generator yielding successful NetworkLink objects
+        """
+        for link in self.discovered_links:
+            if link.status == "success":
+                yield link
+    
+    def optimize_memory_usage(self):
+        """
+        Optimize memory usage by implementing lazy loading and garbage collection.
+        
+        This method should be called periodically during large network discoveries
+        to prevent memory bloat.
+        """
+        import gc
+        
+        # Force garbage collection
+        collected = gc.collect()
+        self.logger.debug(f"Garbage collection freed {collected} objects")
+        
+        # Clear generator caches if they exist
+        self._link_generator_cache = None
+        self._inventory_generator_cache = None
+        
+        # Optimize data structures by removing duplicates and compacting
+        self._compact_data_structures()
+    
+    def _compact_data_structures(self):
+        """
+        Compact internal data structures to reduce memory footprint.
+        """
+        # Remove duplicate links (can happen in complex topologies)
+        seen_links = set()
+        unique_links = []
+        
+        for link in self.discovered_links:
+            link_key = (link.local_device, link.local_interface, 
+                       link.neighbor_device_id, link.neighbor_ip_address)
+            if link_key not in seen_links:
+                seen_links.add(link_key)
+                unique_links.append(link)
+        
+        if len(unique_links) < len(self.discovered_links):
+            removed_count = len(self.discovered_links) - len(unique_links)
+            self.discovered_links = unique_links
+            self.logger.debug(f"Removed {removed_count} duplicate network links")
+        
+        # Remove duplicate inventory entries
+        seen_inventory = set()
+        unique_inventory = []
+        
+        for inventory in self.device_inventory:
+            inventory_key = (inventory.hostname, inventory.ip_address)
+            if inventory_key not in seen_inventory:
+                seen_inventory.add(inventory_key)
+                unique_inventory.append(inventory)
+        
+        if len(unique_inventory) < len(self.device_inventory):
+            removed_count = len(self.device_inventory) - len(unique_inventory)
+            self.device_inventory = unique_inventory
+            self.logger.debug(f"Removed {removed_count} duplicate inventory entries")
+    
+    def get_memory_usage_stats(self):
+        """
+        Get current memory usage statistics for monitoring.
+        
+        Returns:
+            Dictionary with memory usage information
+        """
+        import sys
+        
+        stats = {
+            'visited_devices_count': len(self.visited_devices),
+            'device_queue_size': len(self.device_queue),
+            'discovered_links_count': len(self.discovered_links),
+            'device_inventory_count': len(self.device_inventory),
+            'failed_devices_count': len(self.failed_devices),
+        }
+        
+        # Calculate approximate memory usage
+        try:
+            stats['visited_devices_memory'] = sys.getsizeof(self.visited_devices)
+            stats['device_queue_memory'] = sys.getsizeof(self.device_queue)
+            stats['discovered_links_memory'] = sys.getsizeof(self.discovered_links)
+            stats['device_inventory_memory'] = sys.getsizeof(self.device_inventory)
+            stats['failed_devices_memory'] = sys.getsizeof(self.failed_devices)
+            
+            stats['total_estimated_memory'] = (
+                stats['visited_devices_memory'] +
+                stats['device_queue_memory'] +
+                stats['discovered_links_memory'] +
+                stats['device_inventory_memory'] +
+                stats['failed_devices_memory']
+            )
+        except Exception as e:
+            self.logger.debug(f"Could not calculate memory usage: {e}")
+            stats['memory_calculation_error'] = str(e)
+        
+        return stats

@@ -3,7 +3,7 @@
 CDP Network Discovery Tool - Main Entry Point
 
 A Windows-native Python application that performs automated network topology 
-discovery using Cisco Discovery Protocol (CDP).
+discovery using Cisco Discovery Protocol (CDP) with comprehensive performance monitoring.
 
 Author: Mark Oldham
 """
@@ -24,6 +24,7 @@ from cdp_walker.config.config_manager import ConfigManager
 from cdp_walker.auth.auth_manager import AuthManager
 from cdp_walker.network.network_walker import NetworkWalker
 from cdp_walker.export.excel_exporter import ExcelExporter
+from cdp_walker.utils.performance_profiler import get_profiler, create_performance_report, PerformanceContext
 
 
 def main():
@@ -127,16 +128,24 @@ def main():
         if not exclude_hostnames and not exclude_ip_ranges:
             logger.info("No device exclusions configured")
         
-        # Perform network discovery
+        # Initialize performance profiler if requested
+        profiler = get_profiler()
+        enable_profiling = hasattr(args, 'enable_profiling') and args.enable_profiling
+        
+        if enable_profiling:
+            logger.info("Performance profiling enabled")
+        
+        # Perform network discovery with performance monitoring
         try:
             logger.info("=" * 40)
             logger.info("PHASE 1: Network Discovery Starting")
             logger.info("=" * 40)
             
-            discovered_links = network_walker.discover_topology(
-                seed_host=seed_host,
-                seed_platform=args.seed_platform if args.seed_platform else 'auto'
-            )
+            with PerformanceContext("full_network_discovery", {"seed_host": seed_host}):
+                discovered_links = network_walker.discover_topology(
+                    seed_host=seed_host,
+                    seed_platform=args.seed_platform if args.seed_platform else 'auto'
+                )
             
             successful_links = [link for link in discovered_links if link.status == "success"]
             failed_links = [link for link in discovered_links if link.status != "success"]
@@ -145,18 +154,26 @@ def main():
             logger.info("PHASE 1: Network Discovery Complete")
             logger.info(f"Discovery completed: {len(successful_links)} successful links, "
                        f"{len(failed_links)} failed connections")
+            
+            # Log performance summary if profiling enabled
+            if enable_profiling:
+                discovery_stats = profiler.get_operation_stats("full_network_discovery")
+                if discovery_stats:
+                    logger.info(f"Discovery Performance: {discovery_stats['avg_duration']:.2f}s average, "
+                              f"Memory delta: {discovery_stats['avg_memory_delta']:.1f}MB")
+            
             logger.info("=" * 40)
             
             # Check if we have any results at all (successful or failed)
             if not discovered_links:
                 logger.warning("No network links discovered - no devices could be processed")
                 return 1
-            
+
         except Exception as e:
             logger.error(f"Network discovery failed: {e}")
             return 1
         
-        # Export to Excel
+        # Export to Excel with performance monitoring
         excel_file = None
         try:
             logger.info("=" * 40)
@@ -175,7 +192,8 @@ def main():
             if network_walker.device_inventory:
                 logger.info(f"Including {len(network_walker.device_inventory)} device inventory records...")
             
-            excel_file = excel_exporter.export_topology(discovered_links, seed_host, network_walker.device_inventory)
+            with PerformanceContext("excel_export_full", {"links_count": len(discovered_links)}):
+                excel_file = excel_exporter.export_topology(discovered_links, seed_host, network_walker.device_inventory)
             
             logger.info("=" * 40)
             logger.info("PHASE 2: Excel Export Complete")
@@ -233,6 +251,40 @@ def main():
             except Exception as e:
                 logger.error(f"Visio diagram export failed: {e}")
                 logger.warning("Continuing without Visio diagram export due to error")
+        
+        # Generate performance report if requested
+        if enable_profiling or (hasattr(args, 'performance_report') and args.performance_report):
+            try:
+                logger.info("=" * 40)
+                logger.info("PERFORMANCE REPORT GENERATION")
+                logger.info("=" * 40)
+                
+                # Generate comprehensive performance report
+                report_path = create_performance_report(output_dir)
+                logger.info(f"Performance report generated: {report_path}")
+                
+                # Display key performance metrics
+                all_stats = profiler.get_operation_stats()
+                if all_stats:
+                    logger.info("Key Performance Metrics:")
+                    for operation, stats in all_stats.items():
+                        if stats['count'] > 0:
+                            logger.info(f"  {operation}: {stats['count']} calls, "
+                                      f"avg {stats['avg_duration']:.2f}s, "
+                                      f"memory Δ {stats['avg_memory_delta']:+.1f}MB")
+                
+                logger.info("=" * 40)
+                
+            except Exception as e:
+                logger.error(f"Performance report generation failed: {e}")
+        
+        # Export performance metrics if requested
+        if hasattr(args, 'profile_export') and args.profile_export:
+            try:
+                profiler.export_metrics(args.profile_export)
+                logger.info(f"Performance metrics exported to: {args.profile_export}")
+            except Exception as e:
+                logger.error(f"Performance metrics export failed: {e}")
         
         # Final summary
         logger.info("=" * 60)

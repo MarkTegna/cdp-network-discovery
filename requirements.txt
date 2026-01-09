@@ -1,6 +1,6 @@
 # CDP Network Discovery Tool Dependencies
 # Author: Mark Oldham
-# Version: 1.2.x
+# Version: 2.3.x
 
 # SSH connection management for Cisco devices
 netmiko>=4.2.0,<5.0.0
@@ -16,6 +16,9 @@ pywin32>=306,<400
 
 # PyInstaller for creating Windows executable
 pyinstaller>=5.13.0,<6.0.0
+
+# Performance monitoring and system resource tracking
+psutil>=5.9.0,<6.0.0
 
 # Standard library enhancements (if needed for older Python versions)
 # These are included in Python 3.11+ but listed for compatibility

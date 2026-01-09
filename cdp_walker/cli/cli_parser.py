@@ -134,6 +134,24 @@ class CLIParser:
             help='Path to SSH private key file for authentication'
         )
         
+        # Performance monitoring arguments
+        parser.add_argument(
+            '--enable-profiling',
+            action='store_true',
+            help='Enable detailed performance profiling and metrics collection'
+        )
+        
+        parser.add_argument(
+            '--performance-report',
+            action='store_true',
+            help='Generate performance report after discovery completion'
+        )
+        
+        parser.add_argument(
+            '--profile-export',
+            help='Export performance metrics to specified file path'
+        )
+        
         return parser
     
     def parse_arguments(self, args: Optional[list] = None) -> argparse.Namespace:

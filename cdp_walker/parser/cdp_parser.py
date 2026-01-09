@@ -2,17 +2,21 @@
 CDP Parser Module
 
 This module provides functionality to parse Cisco Discovery Protocol (CDP) output
-from various Cisco platforms including IOS, IOS-XE, and NX-OS.
+from various Cisco platforms including IOS, IOS-XE, and NX-OS with performance monitoring
+and streaming data processing for large networks.
 
 Author: Mark Oldham
 """
 
 import re
 import logging
+import gc
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
+from typing import List, Optional, Tuple, Iterator, Generator
+from io import StringIO
 
 from ..version import get_version_info
+from ..utils.performance_profiler import profile_performance, profile_memory_usage
 
 
 @dataclass
@@ -32,11 +36,18 @@ class CDPParser:
     Parser for Cisco Discovery Protocol (CDP) output.
     
     Handles parsing of 'show cdp neighbors detail' output from IOS, IOS-XE, and NX-OS
-    platforms, extracting structured neighbor information.
+    platforms, extracting structured neighbor information with streaming support for
+    large networks and memory optimization.
     """
     
-    def __init__(self):
+    def __init__(self, streaming_threshold: int = 50000):
+        """Initialize CDP parser with streaming configuration.
+        
+        Args:
+            streaming_threshold: Output size threshold (chars) to enable streaming mode
+        """
         self.logger = logging.getLogger(__name__)
+        self.streaming_threshold = streaming_threshold
         
         # Regex patterns for extracting CDP information
         self._device_id_patterns = [
@@ -69,9 +80,76 @@ class CDPParser:
             r'Hold time:\s*(\d+)',
         ]
 
+    @profile_performance(operation="cdp_parsing", include_context=True)
+    @profile_memory_usage
     def parse_cdp_detail(self, output: str, local_device: str) -> List[CDPNeighbor]:
         """
         Parse CDP neighbors detail output and extract neighbor information.
+        
+        Automatically chooses between streaming and standard parsing based on output size.
+        
+        Args:
+            output: Raw CDP neighbors detail command output
+            local_device: Name of the local device
+            
+        Returns:
+            List of CDPNeighbor objects containing parsed neighbor information
+        """
+        if not output or not output.strip():
+            self.logger.warning(f"Empty CDP output received for device {local_device}")
+            return []
+        
+        # Choose parsing method based on output size
+        if len(output) > self.streaming_threshold:
+            self.logger.debug(f"Using streaming parser for large CDP output ({len(output)} chars) from {local_device}")
+            return list(self.parse_cdp_detail_streaming(output, local_device))
+        else:
+            self.logger.debug(f"Using standard parser for CDP output ({len(output)} chars) from {local_device}")
+            return self._parse_cdp_detail_standard(output, local_device)
+    
+    def parse_cdp_detail_streaming(self, output: str, local_device: str) -> Generator[CDPNeighbor, None, None]:
+        """
+        Parse CDP neighbors detail output using streaming approach for memory efficiency.
+        
+        Processes neighbor blocks one at a time to minimize memory usage for large outputs.
+        
+        Args:
+            output: Raw CDP neighbors detail command output
+            local_device: Name of the local device
+            
+        Yields:
+            CDPNeighbor objects as they are parsed
+        """
+        neighbor_count = 0
+        
+        try:
+            # Use streaming block iterator
+            for block in self._stream_neighbor_blocks(output):
+                if not block.strip():
+                    continue
+                    
+                try:
+                    neighbor = self._parse_neighbor_block(block)
+                    if neighbor:
+                        neighbor_count += 1
+                        yield neighbor
+                        
+                        # Periodic garbage collection for large datasets
+                        if neighbor_count % 100 == 0:
+                            gc.collect()
+                            
+                except Exception as e:
+                    self.logger.warning(f"Failed to parse CDP neighbor block #{neighbor_count + 1} for {local_device}: {e}")
+                    continue
+                    
+        except Exception as e:
+            self.logger.error(f"Streaming CDP parsing failed for {local_device}: {e}")
+            
+        self.logger.info(f"Streaming parsed {neighbor_count} CDP neighbors for device {local_device}")
+    
+    def _parse_cdp_detail_standard(self, output: str, local_device: str) -> List[CDPNeighbor]:
+        """
+        Standard CDP parsing for smaller outputs.
         
         Args:
             output: Raw CDP neighbors detail command output
@@ -82,12 +160,7 @@ class CDPParser:
         """
         neighbors = []
         
-        if not output or not output.strip():
-            self.logger.warning(f"Empty CDP output received for device {local_device}")
-            return neighbors
-        
         # Split output into individual neighbor blocks
-        # Look for device separator patterns
         neighbor_blocks = self._split_neighbor_blocks(output)
         
         for block in neighbor_blocks:
@@ -104,6 +177,54 @@ class CDPParser:
         
         self.logger.info(f"Parsed {len(neighbors)} CDP neighbors for device {local_device}")
         return neighbors
+    
+    def _stream_neighbor_blocks(self, output: str) -> Generator[str, None, None]:
+        """
+        Stream neighbor blocks from CDP output for memory-efficient processing.
+        
+        Args:
+            output: Raw CDP output
+            
+        Yields:
+            Individual neighbor blocks as strings
+        """
+        # Use StringIO for efficient string processing
+        output_stream = StringIO(output)
+        current_block = []
+        in_neighbor_block = False
+        
+        try:
+            for line in output_stream:
+                line = line.rstrip('\n\r')
+                
+                # Check for start of neighbor block
+                if 'Device ID:' in line:
+                    # If we were already in a block, yield the previous one
+                    if in_neighbor_block and current_block:
+                        yield '\n'.join(current_block)
+                        current_block = []
+                    
+                    in_neighbor_block = True
+                    current_block = [line]
+                    
+                elif in_neighbor_block:
+                    # Check for separator lines that indicate end of block
+                    if line.strip().startswith('---') and len(line.strip()) > 10:
+                        # End of current block
+                        if current_block:
+                            yield '\n'.join(current_block)
+                            current_block = []
+                        in_neighbor_block = False
+                    else:
+                        # Continue building current block
+                        current_block.append(line)
+            
+            # Yield the last block if we have one
+            if in_neighbor_block and current_block:
+                yield '\n'.join(current_block)
+                
+        finally:
+            output_stream.close()
 
     def _split_neighbor_blocks(self, output: str) -> List[str]:
         """

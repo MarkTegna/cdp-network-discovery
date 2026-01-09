@@ -1,7 +1,7 @@
 """Excel export functionality for CDP Network Discovery Tool.
 
 This module provides the ExcelExporter class for generating formatted Excel
-reports from discovered network topology data.
+reports from discovered network topology data with performance monitoring.
 
 Author: Mark Oldham
 """
@@ -18,6 +18,7 @@ from openpyxl.worksheet.table import Table, TableStyleInfo
 
 from ..logging_config import get_logger
 from ..version import get_version_info
+from ..utils.performance_profiler import profile_performance, PerformanceContext
 
 
 class ExcelExporter:
@@ -57,6 +58,7 @@ class ExcelExporter:
             self.logger.error(f"Failed to create output directory {directory}: {e}")
             raise
     
+    @profile_performance(operation="excel_export", include_context=True)
     def export_topology(self, links: List, seed_device: str, device_inventory: List = None) -> str:
         """Export network topology to Excel file.
         
